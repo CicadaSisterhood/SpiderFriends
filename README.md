@@ -185,6 +185,8 @@ notifications expose `event.owner` and `event.spider` after the change.
 The plugin stores species history. Integrations should persist their own
 one-time awards and any additional history.
 
+See the [roadmap](ROADMAP.md) for cross-edition checks and deferred features.
+
 ## Validation
 
 Run `./test.sh` with Python 3, Java 25 and an initialized Paper 26.4 build 51 data
