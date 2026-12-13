@@ -22,7 +22,7 @@ final class Riding implements Listener {
     }
 
     boolean mount(Spider s, Player p, ItemStack hand) {
-        if (s instanceof CaveSpider || !plugin.getConfig().getBoolean("riding") || !s.isOnGround()
+        if (pets.isJuvenile(s) || s instanceof CaveSpider || !plugin.getConfig().getBoolean("riding") || !s.isOnGround()
                 || !p.isOnline() || p.getFallDistance() > 0 || !p.collidesAt(p.getLocation().subtract(0, .06, 0))
                 || s.isInsideVehicle() || p.isInsideVehicle() || s.isLeashed()
                 || !p.getUniqueId().equals(pets.owner(s)) || !p.hasLineOfSight(s)
@@ -106,7 +106,7 @@ final class Riding implements Listener {
     }
 
     void tick(Spider s) {
-        if (s instanceof CaveSpider || !(s.getPassengers().getFirst() instanceof Player p)
+        if (pets.isJuvenile(s) || s instanceof CaveSpider || !(s.getPassengers().getFirst() instanceof Player p)
                 || !p.getUniqueId().equals(pets.owner(s))) return;
         var config = plugin.getConfig();
         if (!config.getBoolean("riding")) {

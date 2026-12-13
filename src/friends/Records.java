@@ -13,13 +13,14 @@ import static org.bukkit.persistence.PersistentDataType.*;
 import static friends.SpiderEvent.Kind.*;
 
 final class Records implements SpiderAPI {
-    final NamespacedKey ownerKey, stay, love, cooldown;
+    final NamespacedKey ownerKey, stay, love, cooldown, maturity;
     final Map<UUID, Spider> loaded = new HashMap<>();
     private final File file;
     private final YamlConfiguration index;
 
     Records(Friends plugin) {
         ownerKey = new NamespacedKey(plugin, "owner");
+        maturity = new NamespacedKey(plugin, "maturity_tick");
         stay = new NamespacedKey(plugin, "stay");
         love = new NamespacedKey(plugin, "love");
         cooldown = new NamespacedKey(plugin, "cooldown");
@@ -36,6 +37,14 @@ final class Records implements SpiderAPI {
     public UUID owner(Spider s) {
         String id = s.getPersistentDataContainer().get(ownerKey, STRING);
         return id == null ? null : UUID.fromString(id);
+    }
+
+    public boolean isJuvenile(Spider s) {
+        return s.getPersistentDataContainer().has(maturity, LONG);
+    }
+
+    public long remainingGrowthTicks(Spider s) {
+        return Math.max(0L, s.getPersistentDataContainer().getOrDefault(maturity, LONG, 0L) - s.getTicksLived());
     }
 
     public Mode mode(Spider s) {

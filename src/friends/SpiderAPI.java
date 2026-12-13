@@ -9,6 +9,9 @@ public interface SpiderAPI {
     // Null for wild spiders
     UUID owner(Spider spider);
     Mode mode(Spider spider);
+    boolean isJuvenile(Spider spider);
+    /** Zero for adults and for juveniles waiting for room to grow. */
+    long remainingGrowthTicks(Spider spider);
     int count(UUID owner);
     boolean hasTamed(UUID owner, EntityType species);
 }

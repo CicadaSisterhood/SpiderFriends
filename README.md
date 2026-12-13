@@ -31,23 +31,27 @@ mounts must separate before taming. Name tags work as usual.
 * Offer the taming food to two healthy pets of the same species within four
   blocks and line of sight. Each owner feeds their own pet within 30 seconds.
   The parent with the lower UUID under Java UUID.compareTo passes on ownership.
-  Both parents and the new spider have a five-minute cooldown. Offspring are
-  adults. Scaling a hostile mob would change its collision dimensions without
-  providing a vanilla juvenile lifecycle.
-* Use a saddle on your ordinary spider on open level ground. Keep the saddle.
-  Steer relative to the camera. Hold forward against a wall to climb, look
-  down more than 45 degrees while pressing forward to descend. Dismount
-  normally near a landing. Wall travel is experimental. Use open walls away
-  from overhangs and drops. Normal fall damage rules apply.
+  Both parents have a five-minute cooldown.
+* Offspring start at 60% size. A juvenile grows up after 20 minutes of
+  entity time at 20 TPS. Growth pauses while unloaded or offline. The
+  owner's presence is optional. Directly tamed spiders and existing pets
+  remain adults.
+* Feed your juvenile rotten flesh (ordinary) or a fermented spider eye
+  (cave) to remove 10% of the remaining time, rounded down to whole seconds
+  with a one-second minimum. Green particles mark feeding and maturity.
+  Raw meat still heals. Juveniles keep normal health, combat, follow, stay
+  and aura behavior. They can breed as soon as they reach adulthood.
+* A juvenile in a narrow gap or vehicle waits until it has room to grow.
+  It refuses further growth food while waiting. Give it space or dismount
+  it. A staying spider keeps its orders.
+* Riding and mounted climbing are disabled in this build.
 
 ## Administration
 
 Edit plugins/SpiderFriends/config.yml, then use `/spiderfriends reload`.
 Defaults are in [config.yml](resources/config.yml). Item names are Bukkit
-Material constants. Chances are fractions, distances are blocks, and speeds
-are blocks per tick capped at 0.4 horizontally and 0.3 vertically. Vanilla
-physics can further change effective speeds. Disable riding or climbing
-independently. Combat and follow require companionship. Protection of the
+Material constants. Chances are fractions, distances are blocks, and
+growth durations are seconds. Combat and follow require companionship. Protection of the
 owner remains active when companionship is off.
 
 With `spiderfriends.admin` (operators by default), look at a pet within eight
@@ -63,6 +67,26 @@ Pets use native attacks and never retaliate against another owned companion.
 PvP is off by default and requires world PvP and compatible team settings.
 Protection plugins can cancel targeting or damage. Check region rules on
 your server before enabling pet PvP.
+
+### Juvenile settings
+
+The defaults in [config.yml](resources/config.yml) apply to older installs.
+Under `juveniles`, `enabled` controls new births. Existing juveniles keep
+their saved maturity threshold and scale through reloads, restarts and
+ownership changes. `growth-seconds` defaults to 1200 with a minimum of one.
+Set `ordinary.scale` and `cave.scale` independently from 0.25 up to but
+excluding 1. Invalid sizes fall back to 0.60.
+
+`feeding.enabled` controls acceleration independently of breeding.
+`feeding.acceleration` accepts a fraction greater than zero through one.
+The growth item comes from the species' top-level `breed` setting. If the
+same item can heal an injured spider, healing takes priority.
+
+`/spiderfriends inspect` shows stage and remaining juvenile ticks. Zero
+means the next safe growth check can finish maturation. Checks run every
+ten ticks and after feeding. Enable `juveniles.debug` for PaperTrail
+console snapshots of birth, restoration, acceleration, blocked growth and
+maturity. Repeated blocks are logged at most once per 200 ticks per spider.
 
 ### Pet aura
 
@@ -135,6 +159,8 @@ SpiderAPI api = Bukkit.getServicesManager().load(SpiderAPI.class);
 UUID id = api.owner(spider);
 if (id != null) {
     SpiderAPI.Mode mode = api.mode(spider);
+    boolean juvenile = api.isJuvenile(spider);
+    long remainingTicks = api.remainingGrowthTicks(spider);
     int living = api.count(id);
     boolean cave = api.hasTamed(id, EntityType.CAVE_SPIDER);
 }
@@ -148,6 +174,8 @@ notifications expose `event.owner` and `event.spider` after the change.
 | --- | --- |
 | TAMED | Direct tame. Check count and hasTamed for both species here. |
 | BRED | The subject is the offspring and the UUID is its inherited owner. |
+| GROWTH_ACCELERATED | Owner fed a juvenile. Remaining ticks have decreased. |
+| MATURED | The same spider reached adulthood. Paper refreshes its physical dimensions on tick. |
 | RENAMED | Read customName(). Changes are sampled every ten ticks. |
 | MODE_CHANGED, HEALED | Read current mode or health. |
 | MOUNTED, DISMOUNTED | Owner mounted or left the spider. |

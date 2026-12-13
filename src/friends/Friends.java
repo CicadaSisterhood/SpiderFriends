@@ -21,6 +21,7 @@ public class Friends extends JavaPlugin implements Listener {
     Records pets;
     Aura aura;
     Feeding feeding;
+    Growth growth;
     Companions ai;
     TeleportDiagnostics diagnostics;
     Riding riding;
@@ -30,6 +31,7 @@ public class Friends extends JavaPlugin implements Listener {
         saveDefaultConfig();
         aura = Aura.read(getConfig());
         pets = new Records(this);
+        growth = new Growth(this, pets);
         feeding = new Feeding(this, pets);
         ai = new Companions(this, pets);
         diagnostics = new TeleportDiagnostics(this);
@@ -57,13 +59,17 @@ public class Friends extends JavaPlugin implements Listener {
             Component old = names.put(s.getUniqueId(), s.customName());
             if (!Objects.equals(old, s.customName())) pets.emit(s, RENAMED);
             ai.tick(s);
+            growth.tick(s);
             feeding.breed(s);
         }
     }
 
     void restore(Spider s) {
         pets.track(s);
-        if (pets.owner(s) != null) names.put(s.getUniqueId(), s.customName());
+        if (pets.owner(s) != null) {
+            names.put(s.getUniqueId(), s.customName());
+            growth.restore(s);
+        }
     }
 
     @EventHandler public void load(EntityAddToWorldEvent e) {
@@ -136,6 +142,7 @@ public class Friends extends JavaPlugin implements Listener {
             pets.assign(s, id, TRANSFERRED);
         } else if (args.length != 1 || !args[0].equalsIgnoreCase("inspect")) return false;
         sender.sendMessage(s.getUniqueId() + " owner=" + pets.owner(s) + " mode=" + pets.mode(s)
+                + (pets.isJuvenile(s) ? " juvenile remainingTicks=" + pets.remainingGrowthTicks(s) : " adult")
                 + " living=" + pets.count(pets.owner(s)));
         return true;
     }
