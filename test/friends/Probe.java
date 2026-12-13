@@ -42,7 +42,7 @@ public final class Probe extends Friends {
                 new org.bukkit.event.player.PlayerInteractEntityEvent(player,s).callEvent();
                 if (!RIDING_ENABLED) {
                     check(!player.isInsideVehicle() && !events.contains(MOUNTED), "riding disabled");
-                    finish();
+                    verifyAura(player, at);
                     return;
                 }
                 check(player.getVehicle()==s, "mount");
@@ -59,6 +59,40 @@ public final class Probe extends Friends {
             } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
         }, 20);
     }
+    void verifyAura(Player viewer, Location origin) {
+        var center = origin.clone().add(0, 10, 0);
+        for (int x=-7; x<=7; x++) for (int z=-7; z<=7; z++) for (int y=-1; y<=4; y++)
+            if (Math.abs(x)==7 || Math.abs(z)==7 || y==-1 || y==4)
+                center.clone().add(x,y,z).getBlock().setType(Material.STONE, false);
+        viewer.teleport(center);
+        getConfig().set("companionship", false);
+        List<Spider> group = new ArrayList<>();
+        for (int x=-5; x<=5; x+=2) for (int z=-5; z<=5; z+=2) {
+            var pos = center.clone().add(x,0,z);
+            Spider pet = group.size()%2 == 0 ? pos.getWorld().spawn(pos, Spider.class)
+                    : pos.getWorld().spawn(pos, CaveSpider.class);
+            pet.setAware(false);
+            pets.assign(pet, viewer.getUniqueId(), TAMED);
+            group.add(pet);
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            try {
+                check(center.clone().add(0,1,0).getBlock().getLightLevel()==0, "dark room");
+                var timing = diagnostics.log.operation();
+                int deliveries = 0;
+                for (var pet : group) {
+                    int received = 0;
+                    for (int tick=0; tick<aura.interval(); tick++) received += aura.display(pet, tick);
+                    if (received != 1) throw new AssertionError(pet.getType() + " deliveries=" + received);
+                    deliveries += received;
+                }
+                timing.stop();
+                check(deliveries == 36, "36 pets, one viewer, 16 simulated ticks in " + timing.micros() + " us");
+                finish();
+            } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+        }, 30);
+    }
+
     @EventHandler public void record(SpiderEvent e) { events.add(e.kind); }
 
     @Override public void onEnable() {
