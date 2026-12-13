@@ -218,7 +218,7 @@ final class Companions implements Listener {
         Location goal = player.getLocation();
         double distance = goal.distance(s.getLocation());
         if (distance >= config.getDouble("teleport-distance", 12)) {
-            if (catchUp(s, goal, player.isOnGround())) return;
+            if (catchUp(s, goal, player.isOnGround() && !player.isFlying())) return;
         } else {
             failures.remove(s.getUniqueId());
             trace(s, "within_range", goal, null);
@@ -257,9 +257,9 @@ final class Companions implements Listener {
         List<Attempt> attempts = debug ? new ArrayList<>() : null;
         long start = debug ? System.nanoTime() : 0;
         int previous = last == null ? 0 : last.count;
-        Location at = search(s, goal, PRIMARY, attempts);
+        Location at = search(s, goal, PRIMARY, grounded, attempts);
         boolean fallback = at == null && previous >= 2;
-        if (fallback) at = search(s, goal, FALLBACK, attempts);
+        if (fallback) at = search(s, goal, FALLBACK, grounded, attempts);
         String stats = debug ? "searchDurationMicros=" + (System.nanoTime() - start) / 1000
                 + " fallback=" + fallback + " candidates=" + attempts.size()
                 + " previousFailures=" + previous : null;
@@ -307,7 +307,7 @@ final class Companions implements Listener {
         return text.toString();
     }
 
-    static Location search(Spider s, Location goal, List<Offset> ring, List<Attempt> attempts) {
+    static Location search(Spider s, Location goal, List<Offset> ring, boolean grounded, List<Attempt> attempts) {
         var choices = new ArrayList<>(ring);
         Collections.shuffle(choices);
         Location base = goal.toCenterLocation().subtract(0, .5, 0);
@@ -316,9 +316,32 @@ final class Companions implements Listener {
             for (int dy : HEIGHTS) {
                 Location at = base.clone().add(offset.x, dy, offset.z);
                 String reason = rejection(s, at, attempts != null);
+                if (reason == null) reason = approachRisk(at, goal, grounded);
                 if (attempts != null) attempts.add(new Attempt(offset, dy, reason));
                 if (reason == null) return at;
             }
+        }
+        return null;
+    }
+
+    private static String approachRisk(Location at, Location goal, boolean grounded) {
+        World world = at.getWorld();
+        int floor = at.getBlockY()-1;
+        if (!grounded) {
+            // A flying owner can change direction over empty space. Require a broad shelf.
+            for (int x = at.getBlockX()-2; x <= at.getBlockX()+2; x++)
+                for (int z = at.getBlockZ()-2; z <= at.getBlockZ()+2; z++)
+                    if (depth(world, x, floor, z, 1) < 0) return "narrow_shelf";
+        }
+
+        // Check the center line of the first few steps, without projecting beyond the owner.
+        double dx = goal.getX()-at.getX(), dz = goal.getZ()-at.getZ();
+        double span = Math.max(Math.abs(dx), Math.abs(dz));
+        int steps = (int) Math.ceil(span);
+        for (int i = 1; i <= Math.min(3, steps); i++) {
+            int x = Location.locToBlock(at.getX() + dx*i/steps);
+            int z = Location.locToBlock(at.getZ() + dz*i/steps);
+            if (depth(world, x, floor, z, grounded ? 3 : 1) < 0) return "approach_drop";
         }
         return null;
     }

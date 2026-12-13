@@ -180,10 +180,10 @@ public final class Probe extends Friends {
                 .allMatch(o -> Math.max(Math.abs(o.x()), Math.abs(o.z())) >= 2
                         && Math.max(Math.abs(o.x()), Math.abs(o.z())) <= 3), "distinct eligible columns");
         for (int dy : new int[]{0, 1, -1, 2}) {
-            var found = Companions.search(s, center.clone().add(0,dy,0), Companions.PRIMARY, null);
+            var found = Companions.search(s, center.clone().add(0,dy,0), Companions.PRIMARY, true, null);
             check(found != null && found.getY() == center.getY(), "terrain height from offset " + dy);
         }
-        check(Companions.search(s, center.clone().add(0,3,0), Companions.PRIMARY, null) == null,
+        check(Companions.search(s, center.clone().add(0,3,0), Companions.PRIMARY, true, null) == null,
                 "bounded vertical search");
         testIncident(s);
         int now = Bukkit.getCurrentTick();
@@ -269,11 +269,22 @@ public final class Probe extends Friends {
         var offset = List.of(new Companions.Offset(-2,4));
         check(!s.collidesAt(ledge) && ledge.clone().subtract(0,1,0).getBlock().getType() == Material.STONE,
                 "incident has clearance and center support");
-        check(!Companions.safe(s, ledge) && Companions.search(s, owner, offset, null) == null,
+        check(!Companions.safe(s, ledge) && Companions.search(s, owner, offset, true, null) == null,
                 "reject recorded dripstone ledge at tick 1789");
         for (int x=-69;x<=-67;x++) for (int z=-1301;z<=-1299;z++)
             world.getBlockAt(x,48,z).setType(Material.STONE,false);
         check(Companions.safe(s, ledge), "leveling the four corners restores safe footing");
+        var attempts = new ArrayList<Companions.Attempt>();
+        check(Companions.search(s, owner, offset, true, attempts) == null
+                && attempts.stream().anyMatch(a -> "approach_drop".equals(a.reason())),
+                "owner-facing cliff beyond the landing");
+        for (int x=-69;x<=-66;x++) for (int z=-1303;z<=-1302;z++)
+            world.getBlockAt(x,48,z).setType(Material.STONE,false);
+        check(ledge.equals(Companions.search(s, owner, offset, true, null)), "grounded owner with safe approach");
+        check(Companions.search(s, owner, offset, false, null) == null, "wait above narrow shelf");
+        for (int x=-70;x<=-66;x++) for (int z=-1302;z<=-1298;z++)
+            world.getBlockAt(x,48,z).setType(Material.STONE,false);
+        check(ledge.equals(Companions.search(s, owner, offset, false, null)), "airborne owner above broad shelf");
     }
 
     void testRecovery(Spider s) {
