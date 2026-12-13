@@ -100,3 +100,10 @@ cache and the Geyser standalone build providing transitive dependencies,
 protocol=$(find ~/.gradle/caches/modules-2/files-2.1/org.geysermc.mcprotocollib/protocol -name 'protocol-26.4*.jar' | head -1)
 PROTOCOL_JAR="$protocol:$PWD/../Geyser/bootstrap/standalone/build/libs/Geyser-Standalone.jar" ./test.sh
 ```
+
+## AI use disclosure
+
+OpenAI Codex helped implement and test SpiderFriends and write this README.
+Local checks used Paper 26.4 and a headless Java Edition client. Bedrock
+gameplay through Geyser remains unverified. The human maintainers of this
+repository retain ultimate responsibility for its contents.
