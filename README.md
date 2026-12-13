@@ -13,6 +13,9 @@ of success. Smoke means failure and hearts mean success. Riders and their
 mounts must separate before taming. Name tags work as usual.
 
 * Empty hand switches your spider between following and staying near its current block.
+  Following spiders at least 12 blocks away by default try to teleport near
+  their owner in the same world. Existing teleport-distance settings still
+  apply. Failed attempts retry after two seconds.
 * Feed raw beef or pork for four health points, or chicken, mutton or rabbit
   for two. Full spiders refuse healing.
 * Offer the taming food to two healthy pets of the same species within four

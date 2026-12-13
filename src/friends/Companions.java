@@ -19,6 +19,10 @@ final class Companions implements Listener {
         this.pets = pets;
     }
 
+    private final Map<UUID, Integer> failedAt = new HashMap<>();
+
+    void forget(Spider s) { failedAt.remove(s.getUniqueId()); }
+
     void clearThreats() { threats.clear(); }
 
     @EventHandler
@@ -108,14 +112,13 @@ final class Companions implements Listener {
             return;
         }
         UUID id = pets.owner(s);
+        if (id == null || pets.mode(s) != SpiderAPI.Mode.FOLLOW) return;
         Player player = Bukkit.getPlayer(id);
-        if (player == null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (player == null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR
+                || player.getWorld() != s.getWorld()) return;
         Location goal = player.getLocation();
-        double distance = s.getWorld() == goal.getWorld() ? goal.distance(s.getLocation()) : Double.MAX_VALUE;
-        if (distance >= config.getDouble("teleport-distance")) {
-            Location safe = Riding.landing(goal, s);
-            if (safe != null && s.teleport(safe)) return;
-        }
+        double distance = goal.distance(s.getLocation());
+        if (distance >= config.getDouble("teleport-distance", 12) && catchUp(s, goal)) return;
         if (distance > 48) return;
         Threat threat = threats.get(id);
         if (threat != null && Bukkit.getEntity(threat.target) instanceof LivingEntity enemy && allowed(s, enemy)) {
@@ -124,5 +127,52 @@ final class Companions implements Listener {
                 if (request.callEvent() && request.getTarget() == enemy) s.setTarget(enemy);
             }
         } else if (distance > config.getDouble("follow-distance")) s.getPathfinder().moveTo(player, 1.15);
+    }
+
+    boolean canRetry(Spider s, int now) {
+        Integer failed = failedAt.get(s.getUniqueId());
+        return failed == null || now - failed >= 40;
+    }
+
+    boolean catchUp(Spider s, Location goal) {
+        int now = Bukkit.getCurrentTick();
+        if (!canRetry(s, now)) return false;
+        var random = java.util.concurrent.ThreadLocalRandom.current();
+        for (int i = 0; i < 10; i++) {
+            int x = random.nextInt(-3, 4), z = random.nextInt(-3, 4);
+            if (Math.abs(x) < 2 && Math.abs(z) < 2) continue;
+            Location at = goal.toCenterLocation().add(x, random.nextInt(-1, 2) - .5, z);
+            if (!safe(s, at)) continue;
+            at.setDirection(s.getLocation().getDirection());
+            if (!s.teleport(at)) break;
+            s.getPathfinder().stopPathfinding();
+            s.setFallDistance(0);
+            forget(s);
+            return true;
+        }
+        failedAt.put(s.getUniqueId(), now);
+        return false;
+    }
+
+    static boolean safe(Spider s, Location at) {
+        World world = s.getWorld();
+        double r = s.getWidth() / 2;
+        if (at.getWorld() != world || at.getY() <= world.getMinHeight()
+                || at.getY() + s.getHeight() > world.getMaxHeight()) return false;
+        var border = world.getWorldBorder();
+        if (!border.isInside(at.clone().add(r, 0, r)) || !border.isInside(at.clone().subtract(r, 0, r)))
+            return false;
+        // A normal spider straddles nine columns even when centered on a block.
+        for (int x = Location.locToBlock(at.getX()-r); x <= Location.locToBlock(at.getX()+r); x++)
+            for (int z = Location.locToBlock(at.getZ()-r); z <= Location.locToBlock(at.getZ()+r); z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
+                var floor = world.getBlockAt(x, at.getBlockY()-1, z);
+                if (!floor.getType().isOccluding() || floor.getType() == Material.MAGMA_BLOCK
+                        || !floor.getBlockData().isFaceSturdy(org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
+                    return false;
+                for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++)
+                    if (!world.getBlockAt(x,y,z).getType().isAir()) return false;
+            }
+        return !s.collidesAt(at);
     }
 }

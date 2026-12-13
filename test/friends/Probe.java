@@ -133,6 +133,28 @@ public final class Probe extends Friends {
         check(!Riding.clearSpace(at,.34,2.1), "ceiling");
         at.clone().add(0,2,0).getBlock().setType(Material.AIR);
         check(Riding.landing(at,s)!=null, "safe landing");
+        Location center = at.toCenterLocation().subtract(0,.5,0);
+        check(Companions.safe(s, center), "flat follow destination");
+        var edge = center.clone().add(1,0,1).getBlock();
+        for (var hazard : List.of(Material.STONE, Material.LAVA, Material.FIRE, Material.POWDER_SNOW)) {
+            edge.setType(hazard, false);
+            check(!Companions.safe(s, center), "wide spider clearance " + hazard);
+        }
+        check(Companions.safe(cave, center), "narrow cave spider clearance");
+        edge.setType(Material.AIR, false);
+        var support = edge.getRelative(0,-1,0);
+        for (var hazard : List.of(Material.AIR, Material.MAGMA_BLOCK, Material.LAVA, Material.CAMPFIRE)) {
+            support.setType(hazard, false);
+            check(!Companions.safe(s, center), "unsafe support " + hazard);
+        }
+        support.setType(Material.STONE, false);
+        check(!Companions.safe(s, center.clone().add(0,world.getMaxHeight()-center.getY(),0)), "world ceiling");
+        World nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NETHER)
+                .findFirst().orElseThrow();
+        check(!Companions.safe(s, new Location(nether, center.getX(), center.getY(), center.getZ())), "other world");
+        int now = Bukkit.getCurrentTick();
+        check(!ai.catchUp(s, center.clone().add(0,10,0)), "no landing in midair");
+        check(!ai.canRetry(s, now+39) && ai.canRetry(s, now+40) && ai.canRetry(cave, now), "per-spider retry delay");
         for (int y=0;y<9;y++) for(int z=-3;z<=3;z++)
             at.clone().add(2,y,z).getBlock().setType(Material.STONE);
         s.customName(net.kyori.adventure.text.Component.text("Charlotte"));

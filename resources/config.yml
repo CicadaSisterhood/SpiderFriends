@@ -19,7 +19,7 @@ food:
   MUTTON: 2
   RABBIT: 2
 follow-distance: 5
-teleport-distance: 14
+teleport-distance: 12
 combat:
   defend: true
   assist: true
