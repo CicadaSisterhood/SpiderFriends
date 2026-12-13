@@ -1,0 +1,171 @@
+package friends;
+
+import java.util.*;
+import org.bukkit.*;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.inventory.ItemStack;
+import static friends.SpiderEvent.Kind.*;
+
+public final class Probe extends Friends {
+    final List<SpiderEvent.Kind> events = new ArrayList<>();
+    @EventHandler
+    public void join(org.bukkit.event.player.PlayerJoinEvent e) {
+        if (!Boolean.getBoolean("clientTest")) return;
+        Player player = e.getPlayer();
+        Location at = player.getWorld().getSpawnLocation().add(8.5, 5, 8.5);
+        for (int x=-5;x<=5;x++) for(int z=-5;z<=5;z++)
+            at.clone().add(x,-1,z).getBlock().setType(Material.STONE);
+        for (int x=-4;x<=4;x++) for(int z=2;z<=5;z++) for(int y=0;y<3;y++)
+            at.clone().add(x,y,z).getBlock().setType(Material.STONE);
+        Spider s = at.getWorld().spawn(at, Spider.class, false, null);
+        getConfig().set("ordinary.chance",1.0);
+        player.getInventory().setItemInMainHand(new ItemStack(Material.ROTTEN_FLESH,2));
+        new org.bukkit.event.player.PlayerInteractEntityEvent(player,s).callEvent();
+        check(player.getInventory().getItemInMainHand().getAmount()==1 && events.contains(TAMED), "player tame");
+        player.teleport(at.clone().add(0,0,-2));
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            try {
+                check(!ai.allowed(s,player), "owner protection");
+                s.setTarget(player);
+                ai.tick(s);
+                check(s.getTarget()==null, "owner target cleared");
+                check(Controls.read(player).forward()==1, "Java input");
+                var enemy = at.getWorld().spawn(at.clone().add(3,0,0), Cow.class);
+                enemy.damage(1,player);
+                ai.tick(s);
+                check(s.getTarget()==enemy, "assist");
+                enemy.remove();
+                player.getInventory().setItemInMainHand(new ItemStack(Material.SADDLE));
+                new org.bukkit.event.player.PlayerInteractEntityEvent(player,s).callEvent();
+                check(player.getVehicle()==s, "mount");
+                double z = s.getZ();
+                Bukkit.getScheduler().runTaskLater(this, () -> {
+                    check(s.getZ() > z+.5 && player.getVehicle()==s && events.contains(MOUNTED), "ridden movement");
+                    check(events.contains(CLIMBED) && s.getY()>=at.getY()+2.9, "mounted wall");
+                    player.leaveVehicle();
+                    Bukkit.getScheduler().runTaskLater(this, () -> {
+                        check(events.contains(DISMOUNTED) && !player.isInsideVehicle(), "dismount");
+                        finish();
+                    }, 3);
+                }, 24);
+            } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+        }, 20);
+    }
+    @EventHandler public void record(SpiderEvent e) { events.add(e.kind); }
+
+    @Override public void onEnable() {
+        super.onEnable();
+        if (Boolean.getBoolean("clientTest")) {
+            Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 400);
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            try { verify(); }
+            catch (Throwable failure) { failure.printStackTrace(); Bukkit.shutdown(); }
+        }, 20);
+    }
+
+    void check(boolean value, String label) {
+        if (!value) throw new AssertionError(label);
+        getLogger().info("PASS " + label);
+    }
+
+    void verify() {
+        World world = Bukkit.getWorlds().getFirst();
+        Location at = world.getSpawnLocation().add(.5, 5, .5);
+        at.getChunk().addPluginChunkTicket(this);
+        UUID a = new UUID(1, 1), b = new UUID(2, 2);
+        if (pets.hasTamed(a, EntityType.SPIDER)) {
+            Spider saved = pets.loaded.values().stream().filter(s -> pets.mode(s) == SpiderAPI.Mode.STAY).findFirst().orElseThrow();
+            check(a.equals(pets.owner(saved)) && pets.count(a) >= 2, "restart persistence");
+            finish();
+            return;
+        }
+        Spider s = world.spawn(at, Spider.class, false, null);
+        CaveSpider cave = world.spawn(at, CaveSpider.class, false, null);
+        Spider other = world.spawn(at, Spider.class, false, null);
+        ItemStack meat = new ItemStack(Material.ROTTEN_FLESH, 6);
+        ItemStack eyes = new ItemStack(Material.FERMENTED_SPIDER_EYE, 2);
+        check(!feeding.offer(cave,a,meat,0) && meat.getAmount()==6 && ai.allowed(cave,s), "wild");
+        check(feeding.offer(s,a,meat,.99) && meat.getAmount()==5 && pets.owner(s)==null, "failure");
+        check(feeding.offer(s,a,meat,0) && meat.getAmount()==4 && events.equals(List.of(TAMED)), "tame");
+        restore(s);
+        restore(s);
+        check(pets.loaded.size()==1 && pets.count(a)==1 && !s.getRemoveWhenFarAway() && s.getDespawnInPeacefulOverride()==net.kyori.adventure.util.TriState.FALSE && s.isAware(), "restore");
+        ai.toggle(s);
+        check(pets.mode(s)==SpiderAPI.Mode.STAY, "stay");
+        ai.toggle(s);
+        check(pets.mode(s)==SpiderAPI.Mode.FOLLOW, "follow");
+        ItemStack beef = new ItemStack(Material.BEEF,2);
+        check(!feeding.offer(s,a,beef,0) && beef.getAmount()==2, "full");
+        s.setHealth(s.getHealth()-2);
+        check(feeding.offer(s,a,beef,0) && beef.getAmount()==1 && events.contains(HEALED), "heal");
+        feeding.offer(cave,a,eyes,0);
+        feeding.offer(cave,a,eyes,0);
+        feeding.offer(s,a,meat,0);
+        feeding.breed(s);
+        check(pets.count(a)==2 && !ai.allowed(s,cave) && !events.contains(BRED), "species and family");
+        feeding.offer(other,b,meat,0);
+        feeding.offer(other,b,meat,0);
+        feeding.breed(s);
+        UUID id = s.getUniqueId().compareTo(other.getUniqueId()) < 0 ? a : b;
+        check(pets.count(id)==(id.equals(a)?3:2) && events.contains(BRED) && !feeding.ready(s), "breed");
+        int before = pets.count(a);
+        pets.assign(other, a, TRANSFERRED);
+        check(pets.count(a) == before+1 && events.contains(TRANSFERRED), "transfer");
+        other.setHealth(0);
+        check(pets.count(a) == before && events.contains(DIED), "death");
+        ai.toggle(s);
+
+        check(Math.abs(new Controls(1,1,90,false).movement(2).length()-.4)<.0001, "diagonal speed cap");
+        check(new Controls(1,0,90,false).movement(.25).getX() < -.24, "heading");
+        Location floor = at.clone().add(0,-1,0);
+        for (int x=-3;x<=3;x++) for(int z=-3;z<=3;z++)
+            floor.clone().add(x,0,z).getBlock().setType(Material.STONE);
+        check(Riding.clearSpace(at,.34,2.1), "open space");
+        at.clone().add(0,2,0).getBlock().setType(Material.STONE);
+        check(!Riding.clearSpace(at,.34,2.1), "ceiling");
+        at.clone().add(0,2,0).getBlock().setType(Material.AIR);
+        check(Riding.landing(at,s)!=null, "safe landing");
+        for (int y=0;y<9;y++) for(int z=-3;z<=3;z++)
+            at.clone().add(2,y,z).getBlock().setType(Material.STONE);
+        s.customName(net.kyori.adventure.text.Component.text("Charlotte"));
+        // Drive a real tamed spider horizontally into the wall, without adding lift.
+        ai.toggle(s);
+        Bukkit.getScheduler().runTaskTimer(this, task -> {
+            if (s.isClimbing() && s.getY()>at.getY()+1) {
+                task.cancel();
+                try {
+                    check(events.contains(RENAMED), "rename");
+                    check(s.isAware(), "natural wall climb");
+                    testSteering(s);
+                } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+            } else {
+                s.setVelocity(s.getVelocity().setX(.22));
+            }
+        }, 1, 1);
+        Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 80);
+    }
+
+    void testSteering(Spider s) {
+        double start = s.getY();
+        Bukkit.getScheduler().runTaskTimer(this, task -> {
+            try {
+                boolean descend = events.contains(CLIMBED);
+                riding.steer(s, new Controls(1, 0, -90, descend));
+                if (descend && s.getY() < start + .5) {
+                    task.cancel();
+                    check(Collections.frequency(events, CLIMBED) == 1, "wall ascent and descent");
+                    ai.toggle(s);
+                    finish();
+                }
+            } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+        }, 1, 1);
+    }
+
+    void finish() {
+        getLogger().info("PROBE PASS");
+        Bukkit.shutdown();
+    }
+}
