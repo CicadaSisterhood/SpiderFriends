@@ -177,10 +177,21 @@ public final class Probe extends Friends {
                 "bounded vertical search");
         int now = Bukkit.getCurrentTick();
         getConfig().set("teleport-debug", true);
-        check(!ai.catchUp(s, center.clone().add(0,10,0)), "no landing in midair");
-        check(!ai.catchUp(s, center), "debug respects cooldown");
+        Location sky = center.clone().add(0,10,0);
+        check(!ai.catchUp(s, sky, false), "no landing in midair");
+        check(!ai.catchUp(s, sky, false), "debug respects cooldown");
         getConfig().set("teleport-debug", false);
-        check(!ai.canRetry(s, now+39) && ai.canRetry(s, now+40) && ai.canRetry(cave, now), "per-spider retry delay");
+        check(!ai.canRetry(s, now+9) && ai.canRetry(s, now+10) && ai.canRetry(cave, now), "per-spider retry delay");
+        for (int i = 1; i <= 5; i++) {
+            var failure = new Companions.Failure(now, i, sky, true);
+            check(failure.delay() == Math.min(80, 10 << (i-1)), "backoff " + i);
+            check(failure.reset(sky, true) && !failure.reset(sky, false)
+                    && failure.reset(sky.clone().add(8,0,0), false), "landing and movement reset " + i);
+        }
+        check(Companions.FALLBACK.size() == 72 && Companions.FALLBACK.stream().allMatch(o ->
+                Math.max(Math.abs(o.x()), Math.abs(o.z())) >= 4 && Math.max(Math.abs(o.x()), Math.abs(o.z())) <= 5),
+                "bounded fallback ring");
+        ai.forget(s);
         for (int y=0;y<9;y++) for(int z=-3;z<=3;z++)
             at.clone().add(2,y,z).getBlock().setType(Material.STONE);
         s.customName(net.kyori.adventure.text.Component.text("Charlotte"));

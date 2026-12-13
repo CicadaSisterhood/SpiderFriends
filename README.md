@@ -15,7 +15,9 @@ mounts must separate before taming. Name tags work as usual.
 * Empty hand switches your spider between following and staying near its current block.
   Following spiders at least 12 blocks away by default try to teleport near
   their owner in the same world. Existing teleport-distance settings still
-  apply. Failed attempts retry after two seconds.
+  apply. Failed searches retry after 10, 20, 40 and then 80 ticks. Landing or
+  moving eight blocks from the last failed search resets the delay. After two
+  failures, searches also try up to ten columns four to five blocks away.
 * Feed raw beef or pork for four health points, or chicken, mutton or rabbit
   for two. Full spiders refuse healing.
 * Offer the taming food to two healthy pets of the same species within four

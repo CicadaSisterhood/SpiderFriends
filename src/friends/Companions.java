@@ -19,13 +19,21 @@ final class Companions implements Listener {
         this.pets = pets;
     }
 
-    private final Map<UUID, Integer> failedAt = new HashMap<>();
+    record Failure(int tick, int count, Location goal, boolean airborne) {
+        int delay() { return 10 << Math.min(count - 1, 3); }
+
+        boolean reset(Location current, boolean grounded) {
+            return airborne && grounded || goal.getWorld() != current.getWorld()
+                    || goal.distanceSquared(current) >= 64;
+        }
+    }
+    private final Map<UUID, Failure> failures = new HashMap<>();
 
     private record Trace(String state, int tick) {}
     private final Map<UUID, Trace> traces = new HashMap<>();
 
     void forget(Spider s) {
-        failedAt.remove(s.getUniqueId());
+        failures.remove(s.getUniqueId());
         traces.remove(s.getUniqueId());
     }
 
@@ -133,11 +141,13 @@ final class Companions implements Listener {
                 : !s.getPassengers().isEmpty() ? "passenger" : s.isLeashed() ? "leashed"
                 : s.isInsideVehicle() ? "vehicle" : null;
         if (blocked != null) {
+            failures.remove(s.getUniqueId());
             trace(s, blocked, null, null);
             return;
         }
         int[] anchor = s.getPersistentDataContainer().get(pets.stay, INTEGER_ARRAY);
         if (anchor != null) {
+            failures.remove(s.getUniqueId());
             trace(s, "stay", null, null);
             Location home = new Location(s.getWorld(), anchor[0] + .5, anchor[1], anchor[2] + .5);
             if (home.isChunkLoaded() && home.distanceSquared(s.getLocation()) > 2.25)
@@ -147,6 +157,7 @@ final class Companions implements Listener {
         }
         UUID id = pets.owner(s);
         if (id == null || pets.mode(s) != SpiderAPI.Mode.FOLLOW) {
+            failures.remove(s.getUniqueId());
             trace(s, id == null ? "unowned" : "not_following", null, null);
             return;
         }
@@ -155,14 +166,18 @@ final class Companions implements Listener {
                 : player.getGameMode() == GameMode.SPECTATOR ? "spectator"
                 : player.getWorld() != s.getWorld() ? "different_world" : null;
         if (unavailable != null) {
+            failures.remove(s.getUniqueId());
             trace(s, unavailable, player == null ? null : player.getLocation(), null);
             return;
         }
         Location goal = player.getLocation();
         double distance = goal.distance(s.getLocation());
         if (distance >= config.getDouble("teleport-distance", 12)) {
-            if (catchUp(s, goal)) return;
-        } else trace(s, "within_range", goal, null);
+            if (catchUp(s, goal, player.isOnGround())) return;
+        } else {
+            failures.remove(s.getUniqueId());
+            trace(s, "within_range", goal, null);
+        }
         if (distance > 48) return;
         Threat threat = threats.get(id);
         if (threat != null && Bukkit.getEntity(threat.target) instanceof LivingEntity enemy && allowed(s, enemy)) {
@@ -174,19 +189,30 @@ final class Companions implements Listener {
     }
 
     boolean canRetry(Spider s, int now) {
-        Integer failed = failedAt.get(s.getUniqueId());
-        return failed == null || now - failed >= 40;
+        Failure failed = failures.get(s.getUniqueId());
+        return failed == null || now - failed.tick >= failed.delay();
     }
 
-    boolean catchUp(Spider s, Location goal) {
+    boolean catchUp(Spider s, Location goal, boolean grounded) {
         int now = Bukkit.getCurrentTick();
+        UUID id = s.getUniqueId();
+        Failure last = failures.get(id);
+        if (last != null && last.reset(goal, grounded)) {
+            failures.remove(id);
+            last = null;
+        } else if (last != null && !grounded && !last.airborne) {
+            // Remember takeoff even if it happens entirely during the cooldown.
+            failures.put(id, new Failure(last.tick, last.count, last.goal, true));
+        }
         if (!canRetry(s, now)) {
             trace(s, "cooldown", goal, null);
             return false;
         }
         boolean debug = plugin.getConfig().getBoolean("teleport-debug");
         StringJoiner attempts = debug ? new StringJoiner(" ", "attempts=", "") : null;
+        int previous = last == null ? 0 : last.count;
         Location at = search(s, goal, PRIMARY, attempts);
+        if (at == null && previous >= 2) at = search(s, goal, FALLBACK, attempts);
         if (at != null) {
             at.setDirection(s.getLocation().getDirection());
             Location before = debug ? s.getLocation() : null;
@@ -199,14 +225,16 @@ final class Companions implements Listener {
                 return true;
             }
         }
-        failedAt.put(s.getUniqueId(), now);
+        Failure failed = new Failure(now, previous + 1, goal.clone(), !grounded);
+        failures.put(id, failed);
         if (debug) trace(s, at != null ? "teleport_denied" : "no_landing", goal,
-                "retryTick=" + (now + 40) + " " + attempts);
+                "retryTick=" + (now + failed.delay()) + " " + attempts);
         return false;
     }
 
     record Offset(int x, int z) {}
     static final List<Offset> PRIMARY = ring(2, 3);
+    static final List<Offset> FALLBACK = ring(4, 5);
     private static final int[] HEIGHTS = {0, -1, 1, -2};
 
     private static List<Offset> ring(int min, int max) {
