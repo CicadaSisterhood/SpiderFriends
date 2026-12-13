@@ -38,6 +38,11 @@ public final class Probe extends Friends {
                 enemy.remove();
                 player.getInventory().setItemInMainHand(new ItemStack(Material.SADDLE));
                 new org.bukkit.event.player.PlayerInteractEntityEvent(player,s).callEvent();
+                if (!RIDING_ENABLED) {
+                    check(!player.isInsideVehicle() && !events.contains(MOUNTED), "riding disabled");
+                    finish();
+                    return;
+                }
                 check(player.getVehicle()==s, "mount");
                 double z = s.getZ();
                 Bukkit.getScheduler().runTaskLater(this, () -> {

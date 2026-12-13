@@ -16,6 +16,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import static friends.SpiderEvent.Kind.*;
 
 public class Friends extends JavaPlugin implements Listener {
+    static final boolean RIDING_ENABLED = false;
+
     Records pets;
     Feeding feeding;
     Companions ai;
@@ -29,8 +31,9 @@ public class Friends extends JavaPlugin implements Listener {
         ai = new Companions(this, pets);
         riding = new Riding(this, pets);
         Bukkit.getServicesManager().register(SpiderAPI.class, pets, this, ServicePriority.Normal);
-        for (Listener listener : List.of(this, ai, riding))
+        for (Listener listener : List.of(this, ai))
             Bukkit.getPluginManager().registerEvents(listener, this);
+        if (RIDING_ENABLED) Bukkit.getPluginManager().registerEvents(riding, this);
         for (World world : Bukkit.getWorlds()) world.getEntitiesByClass(Spider.class).forEach(this::restore);
         Bukkit.getScheduler().runTaskTimer(this, this::update, 1, 1);
     }
@@ -40,7 +43,7 @@ public class Friends extends JavaPlugin implements Listener {
         boolean slow = ++ticks % 10 == 0;
         for (Spider s : List.copyOf(pets.loaded.values())) {
             if (!s.isValid()) continue;
-            if (!s.getPassengers().isEmpty()) riding.tick(s);
+            if (RIDING_ENABLED && !s.getPassengers().isEmpty()) riding.tick(s);
             if (!slow) continue;
             Component old = names.put(s.getUniqueId(), s.customName());
             if (!Objects.equals(old, s.customName())) pets.emit(s, RENAMED);
@@ -62,7 +65,7 @@ public class Friends extends JavaPlugin implements Listener {
         if (!(e.getEntity() instanceof Spider s) || pets.owner(s) == null) return;
         names.remove(s.getUniqueId());
         pets.loaded.remove(s.getUniqueId());
-        riding.clear(s);
+        if (RIDING_ENABLED) riding.clear(s);
         if (e.getCause() != EntityRemoveEvent.Cause.UNLOAD && e.getCause() != EntityRemoveEvent.Cause.TRANSFORMATION)
             pets.forget(s);
     }
@@ -98,7 +101,7 @@ public class Friends extends JavaPlugin implements Listener {
                 p.sendActionBar(Component.text(getConfig().getString(
                         "messages." + pets.mode(s).name().toLowerCase(Locale.ROOT), "")));
                 event.setCancelled(true);
-            } else if (riding.mount(s, p, hand)) event.setCancelled(true);
+            } else if (RIDING_ENABLED && riding.mount(s, p, hand)) event.setCancelled(true);
         }
     }
 
