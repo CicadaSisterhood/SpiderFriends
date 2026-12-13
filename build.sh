@@ -6,7 +6,10 @@ cp=$(find "$data/libraries" -name '*.jar' | paste -sd:)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p build
-javac --release 25 -proc:none -classpath "$cp" -d "$out" src/friends/*.java
+trail=${PAPERTRAIL_DIR:-../PaperTrail}
+javac --release 25 -proc:none -classpath "$cp" -d "$out" src/friends/*.java \
+    "$trail"/core/src/main/java/dev/papertrail/*.java \
+    "$trail"/paper/src/main/java/dev/papertrail/paper/*.java
 jar cf build/SpiderFriends.jar -C "$out" . -C resources .
 if [[ ${1:-} == test ]]; then
   javac --release 25 -proc:none -classpath "$cp:$out" -d "$out" test/friends/*.java

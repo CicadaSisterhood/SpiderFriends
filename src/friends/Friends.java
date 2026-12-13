@@ -21,6 +21,7 @@ public class Friends extends JavaPlugin implements Listener {
     Records pets;
     Feeding feeding;
     Companions ai;
+    TeleportDiagnostics diagnostics;
     Riding riding;
     private final Map<UUID, Component> names = new HashMap<>();
 
@@ -29,6 +30,7 @@ public class Friends extends JavaPlugin implements Listener {
         pets = new Records(this);
         feeding = new Feeding(this, pets);
         ai = new Companions(this, pets);
+        diagnostics = new TeleportDiagnostics(this);
         riding = new Riding(this, pets);
         Bukkit.getServicesManager().register(SpiderAPI.class, pets, this, ServicePriority.Normal);
         for (Listener listener : List.of(this, ai))
@@ -36,6 +38,10 @@ public class Friends extends JavaPlugin implements Listener {
         if (RIDING_ENABLED) Bukkit.getPluginManager().registerEvents(riding, this);
         for (World world : Bukkit.getWorlds()) world.getEntitiesByClass(Spider.class).forEach(this::restore);
         Bukkit.getScheduler().runTaskTimer(this, this::update, 1, 1);
+    }
+
+    @Override public void onDisable() {
+        if (diagnostics != null) diagnostics.close();
     }
 
     private int ticks;
@@ -65,7 +71,6 @@ public class Friends extends JavaPlugin implements Listener {
         if (!(e.getEntity() instanceof Spider s) || pets.owner(s) == null) return;
         names.remove(s.getUniqueId());
         pets.loaded.remove(s.getUniqueId());
-        ai.trace(s, "removed", null, "cause=" + e.getCause());
         ai.forget(s);
         if (RIDING_ENABLED) riding.clear(s);
         if (e.getCause() != EntityRemoveEvent.Cause.UNLOAD && e.getCause() != EntityRemoveEvent.Cause.TRANSFORMATION)
@@ -111,6 +116,7 @@ public class Friends extends JavaPlugin implements Listener {
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             ai.clearThreats();
             reloadConfig();
+            diagnostics.reload();
             sender.sendMessage("SpiderFriends configuration reloaded.");
             return true;
         }

@@ -63,6 +63,7 @@ public final class Probe extends Friends {
 
     @Override public void onEnable() {
         super.onEnable();
+        getConfig().set("teleport-jsonl", true);
         if (Boolean.getBoolean("clientTest")) {
             Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 400);
             return;

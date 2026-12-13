@@ -21,6 +21,7 @@ food:
 follow-distance: 5
 teleport-distance: 12
 teleport-debug: false
+teleport-jsonl: false
 combat:
   defend: true
   assist: true

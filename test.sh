@@ -24,6 +24,16 @@ if [[ -n ${PROTOCOL_JAR:-} ]]; then
   wait "$pid"
   grep 'PASS' server.log || true
   grep -q 'PROBE PASS' server.log
+  python3 - <<'PYTEST'
+import json
+from pathlib import Path
+
+events = map(json.loads, Path("plugins/SpiderFriends/teleports.jsonl").read_text().splitlines())
+player = next(e["fields"]["player"] for e in events if "player" in e["fields"])
+assert player["type"] == "PLAYER" and len(player["velocity"]) == 3
+assert {"gameMode", "flying", "grounded", "position"} <= player.keys()
+print("PASS PaperTrail player snapshot")
+PYTEST
   exit
 fi
 for pass in 1 2; do
@@ -40,3 +50,28 @@ for cause in fall stalagmite; do
   grep -q "state=damage .*ticksSinceTeleport=60 .*damageType=minecraft:$cause .*damageCancelled=false" 1.log
 done
 grep -o 'restart persistence' 2.log
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+events = [json.loads(line) for line in Path("plugins/SpiderFriends/teleports.jsonl").read_text().splitlines()]
+assert len({e["session"] for e in events}) == 2
+assert {"damage","death","removed","added","success","no_landing","sample"} <= {e["state"] for e in events}
+for event in events:
+    fields = event["fields"]
+    assert event["schemaVersion"] == 1 and event["category"] == "teleport"
+    assert event["subject"]["id"] == fields["entity"]["id"]
+    if event["state"] == "success":
+        assert fields["ticksSinceTeleport"] == 0
+        assert fields["lastTeleportDestination"] == fields["entity"]["position"]
+    if "attempts" in fields:
+        assert fields["candidates"] == len(fields["attempts"])
+        passed = sum(a["result"] == "valid" for a in fields["attempts"])
+        assert sum(fields["rejections"].values()) + passed == fields["candidates"]
+        assert fields["searchDurationMicros"] >= 0
+for tick, cancelled in [(59, True), (60, False)]:
+    assert any(e["state"] == "damage" and e["fields"]["damageType"] == "minecraft:stalagmite"
+               and e["fields"]["ticksSinceTeleport"] == tick
+               and e["fields"]["damageCancelled"] is cancelled for e in events)
+print("PASS PaperTrail structured diagnostics across restart")
+PY

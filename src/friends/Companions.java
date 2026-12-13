@@ -1,6 +1,9 @@
 package friends;
 
 import java.util.*;
+import java.util.function.Consumer;
+import dev.papertrail.Operation;
+import dev.papertrail.paper.Snapshots;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.damage.DamageType;
@@ -30,21 +33,9 @@ final class Companions implements Listener {
     }
     private final Map<UUID, Failure> failures = new HashMap<>();
 
-    private record Trace(String state, int tick) {}
-    private final Map<UUID, Trace> traces = new HashMap<>();
-
     private static final int PROTECTION_TICKS = 60;
     private record Landing(int tick, Location destination) {}
     private final Map<UUID, Landing> landings = new HashMap<>();
-
-    private String motion(Spider s) {
-        Landing last = landings.get(s.getUniqueId());
-        return "grounded=" + s.isOnGround() + " fallDistance=" + s.getFallDistance()
-                + " verticalVelocity=" + s.getVelocity().getY()
-                + (last == null ? " ticksSinceTeleport=none"
-                        : " ticksSinceTeleport=" + (Bukkit.getCurrentTick() - last.tick)
-                        + " lastTeleportDestination=" + position(last.destination));
-    }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void protectLanding(EntityDamageEvent e) {
@@ -56,61 +47,38 @@ final class Companions implements Listener {
                 && pets.owner(s) != null) e.setCancelled(true);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void damageTrace(EntityDamageEvent e) {
-        if (e.getEntity() instanceof Spider s && plugin.getConfig().getBoolean("teleport-debug")
-                && pets.owner(s) != null)
-            trace(s, "damage", null, motion(s) + " damageCause=" + e.getCause()
-                    + " damageType=" + e.getDamageSource().getDamageType().getKey()
-                    + " finalDamage=" + e.getFinalDamage() + " healthBefore=" + s.getHealth()
-                    + " damageCancelled=" + e.isCancelled());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void deathTrace(EntityDeathEvent e) {
-        if (e.getEntity() instanceof Spider s && plugin.getConfig().getBoolean("teleport-debug")
-                && pets.owner(s) != null)
-            trace(s, "death", null, motion(s) + " damageType=" + e.getDamageSource().getDamageType().getKey());
-    }
-
     void forget(Spider s) {
         landings.remove(s.getUniqueId());
         failures.remove(s.getUniqueId());
-        traces.remove(s.getUniqueId());
     }
 
-    private static String position(Location at) {
-        return String.format(Locale.ROOT, "%s(%.2f,%.2f,%.2f)", at.getWorld().getName(),
-                at.getX(), at.getY(), at.getZ());
-    }
-
-    void trace(Spider s, String state, Location goal, String details) {
-        if (!plugin.getConfig().getBoolean("teleport-debug")) return;
-        int now = Bukkit.getCurrentTick();
-        Trace last = traces.get(s.getUniqueId());
-        if (details == null && last != null && last.state.equals(state) && now - last.tick < 100) return;
-        if (details == null) traces.put(s.getUniqueId(), new Trace(state, now));
-        else if (!state.equals("sample")) traces.remove(s.getUniqueId());
-        Location from = s.getLocation();
-        String target = goal == null ? "" : " goal=" + position(goal);
-        if (goal != null && goal.getWorld() == from.getWorld())
-            target += String.format(Locale.ROOT, " distance=%.3f", from.distance(goal));
+    void context(Spider s, Location goal, Map<String,Object> fields) {
         UUID owner = pets.owner(s);
+        fields.put("owner", owner == null ? null : owner.toString());
         Player player = owner == null ? null : Bukkit.getPlayer(owner);
-        if (player != null) {
-            var v = player.getVelocity();
-            target += " ownerGrounded=" + player.isOnGround() + " ownerFlying=" + player.isFlying()
-                    + " ownerGameMode=" + player.getGameMode()
-                    + String.format(Locale.ROOT, " ownerVelocity=(%.3f,%.3f,%.3f)", v.getX(), v.getY(), v.getZ());
+        if (player != null) fields.put("player", Snapshots.entity(player));
+        if (goal != null) {
+            fields.put("goal", Snapshots.position(goal));
+            if (goal.getWorld() == s.getWorld()) fields.put("distance", s.getLocation().distance(goal));
         }
         Failure failed = failures.get(s.getUniqueId());
-        plugin.getLogger().info("[teleport] tick=" + now + " spider=" + s.getUniqueId()
-                + " owner=" + owner + " spiderWidth=" + s.getWidth()
-                + " pathfindingActive=" + s.getPathfinder().hasPath()
-                + " consecutiveFailures=" + (failed == null ? 0 : failed.count)
-                + " state=" + state + " spiderAt=" + position(from) + target
-                + " threshold=" + plugin.getConfig().getDouble("teleport-distance", 12)
-                + (details == null ? "" : " " + details));
+        fields.put("consecutiveFailures", failed == null ? 0 : failed.count);
+        fields.put("threshold", plugin.getConfig().getDouble("teleport-distance", 12));
+        Landing last = landings.get(s.getUniqueId());
+        fields.put("ticksSinceTeleport", last == null ? null : Bukkit.getCurrentTick() - last.tick);
+        if (last != null) fields.put("lastTeleportDestination", Snapshots.position(last.destination));
+    }
+
+    private void trace(Spider s, String state, Location goal, Consumer<Map<String,Object>> detail) {
+        var log = plugin.diagnostics.log;
+        if (!log.enabled()) return;
+        Consumer<Map<String,Object>> capture = fields -> {
+            fields.put("entity", Snapshots.entity(s));
+            context(s, goal, fields);
+            if (detail != null) detail.accept(fields);
+        };
+        if (detail == null) log.state(Snapshots.subject(s), "teleport", state, 100, capture);
+        else log.event(Snapshots.subject(s), "teleport", state, capture);
     }
 
     void clearThreats() { threats.clear(); }
@@ -193,8 +161,8 @@ final class Companions implements Listener {
         if (s.getTarget() != null && !allowed(s, s.getTarget())) s.setTarget(null);
         var config = plugin.getConfig();
         Landing last = landings.get(s.getUniqueId());
-        if (last != null && Bukkit.getCurrentTick() - last.tick <= 60 && config.getBoolean("teleport-debug"))
-            trace(s, "sample", null, motion(s));
+        if (last != null && Bukkit.getCurrentTick() - last.tick <= 60)
+            trace(s, "sample", null, fields -> {});
         String blocked = !config.getBoolean("companionship") ? "disabled"
                 : !s.getPassengers().isEmpty() ? "passenger" : s.isLeashed() ? "leashed"
                 : s.isInsideVehicle() ? "vehicle" : null;
@@ -266,35 +234,37 @@ final class Companions implements Listener {
             trace(s, "cooldown", goal, null);
             return false;
         }
-        boolean debug = plugin.getConfig().getBoolean("teleport-debug");
+        boolean debug = plugin.diagnostics.log.enabled();
         List<Attempt> attempts = debug ? new ArrayList<>() : null;
-        long start = debug ? System.nanoTime() : 0;
+        Operation operation = plugin.diagnostics.log.operation();
         int previous = last == null ? 0 : last.count;
         Location at = search(s, goal, PRIMARY, grounded, attempts);
         boolean fallback = at == null && previous >= 2;
         if (fallback) at = search(s, goal, FALLBACK, grounded, attempts);
-        String stats = debug ? "searchDurationMicros=" + (System.nanoTime() - start) / 1000
-                + " fallback=" + fallback + " candidates=" + attempts.size()
-                + " previousFailures=" + previous : null;
+        operation.stop();
         if (at != null) {
             at.setDirection(s.getLocation().getDirection());
             Location before = debug ? s.getLocation() : null;
             if (s.teleport(at)) {
                 failures.remove(id);
-                if (debug) trace(s, "success", goal, "start=" + position(before)
-                        + " initialDistance=" + before.distance(goal)
-                        + " verticalOffset=" + (at.getBlockY() - goal.getBlockY())
-                        + " " + stats + describe(attempts));
+                landings.put(id, new Landing(now, s.getLocation()));
+                if (debug) trace(s, "success", goal, fields -> {
+                    fields.put("start", Snapshots.position(before));
+                    fields.put("initialDistance", before.distance(goal));
+                    fields.put("verticalOffset", s.getLocation().getBlockY() - goal.getBlockY());
+                    TeleportDiagnostics.search(fields, operation, attempts, fallback, previous);
+                });
                 s.getPathfinder().stopPathfinding();
                 s.setFallDistance(0);
-                landings.put(id, new Landing(now, s.getLocation()));
                 return true;
             }
         }
         Failure failed = new Failure(now, previous + 1, goal.clone(), !grounded);
         failures.put(id, failed);
-        if (debug) trace(s, at != null ? "teleport_denied" : "no_landing", goal,
-                "retryTick=" + (now + failed.delay()) + " " + stats + describe(attempts));
+        if (debug) trace(s, at != null ? "teleport_denied" : "no_landing", goal, fields -> {
+            fields.put("retryTick", now + failed.delay());
+            TeleportDiagnostics.search(fields, operation, attempts, fallback, previous);
+        });
         return false;
     }
 
@@ -312,13 +282,6 @@ final class Companions implements Listener {
     }
 
     record Attempt(Offset offset, int dy, String reason) {}
-
-    private static String describe(List<Attempt> attempts) {
-        var text = new StringJoiner(" ", " attempts=", "");
-        for (Attempt a : attempts)
-            text.add(a.offset.x + "," + a.dy + "," + a.offset.z + "=" + (a.reason == null ? "valid" : a.reason));
-        return text.toString();
-    }
 
     static Location search(Spider s, Location goal, List<Offset> ring, boolean grounded, List<Attempt> attempts) {
         var choices = new ArrayList<>(ring);

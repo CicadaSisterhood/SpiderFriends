@@ -3,7 +3,9 @@
 A standalone Java 25 plugin for Paper 26.4. Build with `./build.sh` and install
 **build/SpiderFriends.jar** in the server plugins directory. The build reads the
 libraries from an initialized Paper server at `../cicadas-minecraft/local/data`.
-Set `PAPER_DATA` to use another location. No server internals or client mods are required.
+Set `PAPER_DATA` to use another location. The build compiles and bundles PaperTrail
+from `../PaperTrail` (override with `PAPERTRAIL_DIR`). Only SpiderFriends.jar
+needs to be installed. No server internals or client mods are required.
 
 ## Playing
 
@@ -64,7 +66,15 @@ your server before enabling pet PvP.
 
 ### Diagnosing follow teleports
 
-Set `teleport-debug: true` in the plugin config and run `/spiderfriends reload`.
+Both PaperTrail outputs default to off. Set `teleport-jsonl: true` for structured
+events in `plugins/SpiderFriends/teleports.jsonl`. Each line includes the session,
+server tick, spider identity, event state and structured fields. Searches include
+individual attempts and rejection counts. The file appends across restarts.
+Archive it between captures and review UUIDs and positions before sharing.
+The bounded file queue can drop events if the disk falls behind. Check the
+server console for warnings.
+
+For the independent console output set `teleport-debug: true` in the plugin config and run `/spiderfriends reload`.
 Reproduce the issue, then capture the relevant lines from the server directory
 with `grep -F '[teleport]' logs/latest.log > spider-teleports.log`. Set the
 option back to false and reload when done. Logs include UUIDs and coordinates.
@@ -122,7 +132,7 @@ one-time awards and any additional history.
 
 ## Validation
 
-Run `./test.sh` with Java 25 and an initialized Paper 26.4 build 51 data
+Run `./test.sh` with Python 3, Java 25 and an initialized Paper 26.4 build 51 data
 directory whose EULA has been accepted. It builds a test-only Probe.jar,
 copies server binaries and the EULA to a temporary directory, starts Paper
 on loopback, runs entity and motion tests, and restarts to verify persistence.
