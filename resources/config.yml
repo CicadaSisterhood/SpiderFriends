@@ -36,3 +36,10 @@ messages:
   death: '{name} died'
   follow: 'Following'
   stay: 'Staying'
+# Independent of feeding particles. END_ROD uses its native color.
+aura:
+  type: DUST
+  color: '#FF85C2'
+  count: 2       # 0 disables, maximum 8
+  interval: 16   # ticks between bursts per spider
+  distance: 24   # blocks, maximum 32

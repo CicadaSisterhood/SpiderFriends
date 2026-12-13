@@ -64,6 +64,33 @@ PvP is off by default and requires world PvP and compatible team settings.
 Protection plugins can cancel targeting or damage. Check region rules on
 your server before enabling pet PvP.
 
+### Pet aura
+
+Both spider species emit two pink dust particles just above their backs every
+16 ticks, even with companionship disabled. Each burst goes only to players
+tracking the spider within 24 blocks. Existing configs use these defaults.
+Add this section to config.yml and run `/spiderfriends reload` to customize it.
+
+```yaml
+aura:
+  type: DUST
+  color: '#FF85C2'
+  count: 2
+  interval: 16
+  distance: 24
+```
+
+Use DUST with a quoted hex RGB color or END_ROD for a bright, fixed-color
+spark. Unknown types use DUST. Invalid colors use the default pink. Count ranges from 0 to 8, distance from 0 to 32 blocks,
+and interval starts at one tick. Zero count or distance disables the aura.
+The existing `particles` switch controls feeding feedback separately.
+
+Geyser maps dust to Bedrock falling dust with the same RGB. Lighting and
+client particle settings affect visibility. For a visual check, compare a
+wild spider and both pet types at midnight and in a sealed room on Java
+and Bedrock. Check from inside and outside the configured distance with
+particles enabled. Dust casts no light.
+
 ### Diagnosing follow teleports
 
 Both PaperTrail outputs default to off. Set `teleport-jsonl: true` for structured

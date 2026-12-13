@@ -19,6 +19,7 @@ public class Friends extends JavaPlugin implements Listener {
     static final boolean RIDING_ENABLED = false;
 
     Records pets;
+    Aura aura;
     Feeding feeding;
     Companions ai;
     TeleportDiagnostics diagnostics;
@@ -27,6 +28,7 @@ public class Friends extends JavaPlugin implements Listener {
 
     @Override public void onEnable() {
         saveDefaultConfig();
+        aura = Aura.read(getConfig());
         pets = new Records(this);
         feeding = new Feeding(this, pets);
         ai = new Companions(this, pets);
@@ -49,6 +51,7 @@ public class Friends extends JavaPlugin implements Listener {
         boolean slow = ++ticks % 10 == 0;
         for (Spider s : List.copyOf(pets.loaded.values())) {
             if (!s.isValid()) continue;
+            aura.display(s, ticks);
             if (RIDING_ENABLED && !s.getPassengers().isEmpty()) riding.tick(s);
             if (!slow) continue;
             Component old = names.put(s.getUniqueId(), s.customName());
@@ -116,6 +119,7 @@ public class Friends extends JavaPlugin implements Listener {
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             ai.clearThreats();
             reloadConfig();
+            aura = Aura.read(getConfig());
             diagnostics.reload();
             sender.sendMessage("SpiderFriends configuration reloaded.");
             return true;
