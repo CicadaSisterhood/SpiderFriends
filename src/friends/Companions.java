@@ -3,6 +3,7 @@ package friends;
 import java.util.*;
 import org.bukkit.*;
 import org.bukkit.entity.*;
+import org.bukkit.damage.DamageType;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.*;
 import static org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY;
@@ -32,6 +33,7 @@ final class Companions implements Listener {
     private record Trace(String state, int tick) {}
     private final Map<UUID, Trace> traces = new HashMap<>();
 
+    private static final int PROTECTION_TICKS = 60;
     private record Landing(int tick, Location destination) {}
     private final Map<UUID, Landing> landings = new HashMap<>();
 
@@ -44,11 +46,22 @@ final class Companions implements Listener {
                         + " lastTeleportDestination=" + position(last.destination));
     }
 
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void protectLanding(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Spider s)) return;
+        DamageType type = e.getDamageSource().getDamageType();
+        if (!type.equals(DamageType.FALL) && !type.equals(DamageType.STALAGMITE)) return;
+        Landing last = landings.get(s.getUniqueId());
+        if (last != null && Bukkit.getCurrentTick() - last.tick < PROTECTION_TICKS
+                && pets.owner(s) != null) e.setCancelled(true);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void damageTrace(EntityDamageEvent e) {
         if (e.getEntity() instanceof Spider s && plugin.getConfig().getBoolean("teleport-debug")
                 && pets.owner(s) != null)
             trace(s, "damage", null, motion(s) + " damageCause=" + e.getCause()
+                    + " damageType=" + e.getDamageSource().getDamageType().getKey()
                     + " finalDamage=" + e.getFinalDamage() + " healthBefore=" + s.getHealth()
                     + " damageCancelled=" + e.isCancelled());
     }

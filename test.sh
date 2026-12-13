@@ -35,4 +35,8 @@ grep -q "\[teleport\].*state=success .*verticalOffset=0 searchDurationMicros=[0-
 grep -q "state=damage .*damageCause=.* finalDamage=.* healthBefore=.* damageCancelled=false" 1.log
 grep -q "state=death .*damageType=" 1.log
 grep -q "state=sample .*ticksSinceTeleport=0 lastTeleportDestination=" 1.log
+for cause in fall stalagmite; do
+  grep -q "state=damage .*ticksSinceTeleport=59 .*damageType=minecraft:$cause .*damageCancelled=true" 1.log
+  grep -q "state=damage .*ticksSinceTeleport=60 .*damageType=minecraft:$cause .*damageCancelled=false" 1.log
+done
 grep -o 'restart persistence' 2.log

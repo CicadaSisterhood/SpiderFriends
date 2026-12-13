@@ -3,6 +3,8 @@ package friends;
 import java.util.*;
 import org.bukkit.*;
 import org.bukkit.entity.*;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.event.*;
 import org.bukkit.inventory.ItemStack;
 import static friends.SpiderEvent.Kind.*;
@@ -220,7 +222,7 @@ public final class Probe extends Friends {
                 s.setVelocity(s.getVelocity().setX(.22));
             }
         }, 1, 1);
-        Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 160);
+        Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 240);
     }
 
     void testSteering(Spider s) {
@@ -318,16 +320,44 @@ public final class Probe extends Friends {
                 for (var o : Companions.PRIMARY)
                     goal.clone().add(o.x(), -1, o.z()).getBlock().setType(Material.ICE, false);
                 check(s.teleport(home), "reset before landing");
+                checkDamage(s, DamageType.FALL, false, "ordinary teleport");
                 check(!ai.catchUp(s, goal.clone().add(0,4,0), false), "owner airborne");
                 check(ai.catchUp(s, goal, true), "landing bypasses cooldown");
                 ai.tick(s);
+                testProtection(s, home);
+            } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+        }, 10, 10);
+    }
+
+    void checkDamage(Spider s, DamageType type, boolean protectedNow, String label) {
+        double before = s.getHealth();
+        s.setNoDamageTicks(0);
+        s.damage(1, DamageSource.builder(type).build());
+        check(protectedNow ? s.getHealth() == before : s.getHealth() < before,
+                label + " " + type.getKey());
+        s.setHealth(before);
+    }
+
+    void testProtection(Spider s, Location home) {
+        checkDamage(s, DamageType.FALL, true, "companion landing");
+        checkDamage(s, DamageType.STALAGMITE, true, "companion landing");
+        checkDamage(s, DamageType.GENERIC, false, "unrelated damage");
+        checkDamage(s, DamageType.FALLING_STALACTITE, false, "falling object");
+        int start = Bukkit.getCurrentTick();
+        Bukkit.getScheduler().runTaskTimer(this, task -> {
+            try {
+                int elapsed = Bukkit.getCurrentTick() - start;
+                checkDamage(s, DamageType.FALL, elapsed < 60, "tick " + elapsed);
+                checkDamage(s, DamageType.STALAGMITE, elapsed < 60, "tick " + elapsed);
+                if (elapsed < 60) return;
+                task.cancel();
                 check(s.teleport(home), "return from ice");
                 getConfig().set("teleport-debug", false);
                 s.setAware(true);
                 ai.toggle(s);
                 finish();
             } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
-        }, 10, 10);
+        }, 59, 1);
     }
 
     void finish() {

@@ -22,6 +22,8 @@ mounts must separate before taming. Name tags work as usual.
   below each adjacent column, including diagonals. The first three steps
   toward the owner also need footing. Airborne owners require a 5×5 landing
   area with drops of at most one block.
+  For 60 ticks after a successful follow teleport, the spider is protected
+  from falls and landing on pointed dripstone. Other damage still applies.
 * Feed raw beef or pork for four health points, or chicken, mutton or rabbit
   for two. Full spiders refuse healing.
 * Offer the taming food to two healthy pets of the same species within four
