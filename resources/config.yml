@@ -1,0 +1,36 @@
+taming: true
+companionship: true
+healing: true
+breeding: true
+riding: true
+climbing: true
+ordinary:
+  tame: ROTTEN_FLESH
+  chance: 0.33
+  breed: ROTTEN_FLESH
+cave:
+  tame: FERMENTED_SPIDER_EYE
+  chance: 0.33
+  breed: FERMENTED_SPIDER_EYE
+food:
+  BEEF: 4
+  PORKCHOP: 4
+  CHICKEN: 2
+  MUTTON: 2
+  RABBIT: 2
+follow-distance: 5
+teleport-distance: 14
+combat:
+  defend: true
+  assist: true
+  pvp: false
+  seconds: 12
+cooldown-seconds: 300
+mount-item: SADDLE
+speed: 0.25
+climb-speed: 0.18
+particles: true
+messages:
+  death: '{name} died'
+  follow: 'Following'
+  stay: 'Staying'

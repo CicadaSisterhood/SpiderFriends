@@ -1,0 +1,11 @@
+name: SpiderFriends
+version: 1.0.0
+main: friends.Friends
+api-version: '26.4'
+commands:
+  spiderfriends:
+    permission: spiderfriends.admin
+    usage: /spiderfriends inspect | owner <online-player-or-uuid> | reload
+permissions:
+  spiderfriends.admin:
+    default: op
