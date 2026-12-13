@@ -3,6 +3,9 @@
 Tame, heal and breed ordinary and cave spiders on a Paper 26.4 server running
 Java 25. Your spiders can follow you, stay put or help in combat.
 
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/903edc6d-5abb-46db-ba29-cd551762a2c7" />
+
+
 > **Pre-release — use at your own risk.** SpiderFriends is provided as is,
 > without warranty. Bugs may affect your world or pet data, and future
 > versions may change configuration or saved data formats. Test on a copy
