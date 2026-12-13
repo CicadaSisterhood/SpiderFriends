@@ -119,7 +119,9 @@ public final class Probe extends Friends {
         int before = pets.count(a);
         pets.assign(other, a, TRANSFERRED);
         check(pets.count(a) == before+1 && events.contains(TRANSFERRED), "transfer");
-        other.setHealth(0);
+        getConfig().set("teleport-debug", true);
+        other.damage(100);
+        getConfig().set("teleport-debug", false);
         check(pets.count(a) == before && events.contains(DIED), "death");
         ai.toggle(s);
 
@@ -256,8 +258,9 @@ public final class Probe extends Friends {
                 for (var o : Companions.PRIMARY)
                     goal.clone().add(o.x(), -1, o.z()).getBlock().setType(Material.ICE, false);
                 check(s.teleport(home), "reset before landing");
-                check(!follower.catchUp(s, goal.clone().add(0,4,0), false), "owner airborne");
-                check(follower.catchUp(s, goal, true), "landing bypasses cooldown");
+                check(!ai.catchUp(s, goal.clone().add(0,4,0), false), "owner airborne");
+                check(ai.catchUp(s, goal, true), "landing bypasses cooldown");
+                ai.tick(s);
                 check(s.teleport(home), "return from ice");
                 getConfig().set("teleport-debug", false);
                 s.setAware(true);

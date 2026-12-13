@@ -32,7 +32,36 @@ final class Companions implements Listener {
     private record Trace(String state, int tick) {}
     private final Map<UUID, Trace> traces = new HashMap<>();
 
+    private record Landing(int tick, Location destination) {}
+    private final Map<UUID, Landing> landings = new HashMap<>();
+
+    private String motion(Spider s) {
+        Landing last = landings.get(s.getUniqueId());
+        return "grounded=" + s.isOnGround() + " fallDistance=" + s.getFallDistance()
+                + " verticalVelocity=" + s.getVelocity().getY()
+                + (last == null ? " ticksSinceTeleport=none"
+                        : " ticksSinceTeleport=" + (Bukkit.getCurrentTick() - last.tick)
+                        + " lastTeleportDestination=" + position(last.destination));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void damageTrace(EntityDamageEvent e) {
+        if (e.getEntity() instanceof Spider s && plugin.getConfig().getBoolean("teleport-debug")
+                && pets.owner(s) != null)
+            trace(s, "damage", null, motion(s) + " damageCause=" + e.getCause()
+                    + " finalDamage=" + e.getFinalDamage() + " healthBefore=" + s.getHealth()
+                    + " damageCancelled=" + e.isCancelled());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void deathTrace(EntityDeathEvent e) {
+        if (e.getEntity() instanceof Spider s && plugin.getConfig().getBoolean("teleport-debug")
+                && pets.owner(s) != null)
+            trace(s, "death", null, motion(s) + " damageType=" + e.getDamageSource().getDamageType().getKey());
+    }
+
     void forget(Spider s) {
+        landings.remove(s.getUniqueId());
         failures.remove(s.getUniqueId());
         traces.remove(s.getUniqueId());
     }
@@ -47,7 +76,8 @@ final class Companions implements Listener {
         int now = Bukkit.getCurrentTick();
         Trace last = traces.get(s.getUniqueId());
         if (details == null && last != null && last.state.equals(state) && now - last.tick < 100) return;
-        traces.put(s.getUniqueId(), new Trace(state, now));
+        if (details == null) traces.put(s.getUniqueId(), new Trace(state, now));
+        else if (!state.equals("sample")) traces.remove(s.getUniqueId());
         Location from = s.getLocation();
         String target = goal == null ? "" : " goal=" + position(goal);
         if (goal != null && goal.getWorld() == from.getWorld())
@@ -149,6 +179,9 @@ final class Companions implements Listener {
     void tick(Spider s) {
         if (s.getTarget() != null && !allowed(s, s.getTarget())) s.setTarget(null);
         var config = plugin.getConfig();
+        Landing last = landings.get(s.getUniqueId());
+        if (last != null && Bukkit.getCurrentTick() - last.tick <= 60 && config.getBoolean("teleport-debug"))
+            trace(s, "sample", null, motion(s));
         String blocked = !config.getBoolean("companionship") ? "disabled"
                 : !s.getPassengers().isEmpty() ? "passenger" : s.isLeashed() ? "leashed"
                 : s.isInsideVehicle() ? "vehicle" : null;
@@ -241,7 +274,7 @@ final class Companions implements Listener {
                         + " " + stats + describe(attempts));
                 s.getPathfinder().stopPathfinding();
                 s.setFallDistance(0);
-                forget(s);
+                landings.put(id, new Landing(now, s.getLocation()));
                 return true;
             }
         }

@@ -32,4 +32,7 @@ for pass in 1 2; do
   grep -q 'PROBE PASS' "$pass.log" || { tail -60 "$pass.log"; exit 1; }
 done
 grep -q "\[teleport\].*state=success .*verticalOffset=0 searchDurationMicros=[0-9]* fallback=true .*previousFailures=2" 1.log
+grep -q "state=damage .*damageCause=.* finalDamage=.* healthBefore=.* damageCancelled=false" 1.log
+grep -q "state=death .*damageType=" 1.log
+grep -q "state=sample .*ticksSinceTeleport=0 lastTeleportDestination=" 1.log
 grep -o 'restart persistence' 2.log

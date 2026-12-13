@@ -78,6 +78,8 @@ means Paper returned false for a valid candidate. Failed searches include the
 next eligible server tick. On success, `start` and `initialDistance` describe
 the spider before teleporting, while `spiderAt` and `distance` describe the result.
 Unchanged skip reasons repeat at most once every 100 ticks per spider.
+Debug logs also record damage (including cancelled events), death sources and
+position samples every ten ticks for three seconds after a companion teleport.
 A removed spider receives no follow checks until loaded again.
 
 ## Integration
