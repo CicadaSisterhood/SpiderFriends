@@ -186,35 +186,51 @@ final class Companions implements Listener {
         }
         boolean debug = plugin.getConfig().getBoolean("teleport-debug");
         StringJoiner attempts = debug ? new StringJoiner(" ", "attempts=", "") : null;
-        boolean denied = false;
-        var random = java.util.concurrent.ThreadLocalRandom.current();
-        for (int i = 0; i < 10; i++) {
-            int x = random.nextInt(-3, 4), z = random.nextInt(-3, 4);
-            if (Math.abs(x) < 2 && Math.abs(z) < 2) {
-                if (debug) attempts.add("too_close");
-                continue;
-            }
-            Location at = goal.toCenterLocation().add(x, random.nextInt(-1, 2) - .5, z);
-            String reason = rejection(s, at, debug);
-            if (debug) attempts.add(position(at) + "=" + (reason == null ? "valid" : reason));
-            if (reason != null) continue;
+        Location at = search(s, goal, PRIMARY, attempts);
+        if (at != null) {
             at.setDirection(s.getLocation().getDirection());
             Location before = debug ? s.getLocation() : null;
-            if (!s.teleport(at)) {
-                denied = true;
-                break;
+            if (s.teleport(at)) {
+                if (debug) trace(s, "success", goal, "start=" + position(before)
+                        + " initialDistance=" + before.distance(goal) + " " + attempts);
+                s.getPathfinder().stopPathfinding();
+                s.setFallDistance(0);
+                forget(s);
+                return true;
             }
-            if (debug) trace(s, "success", goal, "start=" + position(before)
-                    + " initialDistance=" + before.distance(goal) + " " + attempts);
-            s.getPathfinder().stopPathfinding();
-            s.setFallDistance(0);
-            forget(s);
-            return true;
         }
         failedAt.put(s.getUniqueId(), now);
-        if (debug) trace(s, denied ? "teleport_denied" : "no_landing", goal,
+        if (debug) trace(s, at != null ? "teleport_denied" : "no_landing", goal,
                 "retryTick=" + (now + 40) + " " + attempts);
         return false;
+    }
+
+    record Offset(int x, int z) {}
+    static final List<Offset> PRIMARY = ring(2, 3);
+    private static final int[] HEIGHTS = {0, -1, 1, -2};
+
+    private static List<Offset> ring(int min, int max) {
+        List<Offset> offsets = new ArrayList<>();
+        for (int x = -max; x <= max; x++)
+            for (int z = -max; z <= max; z++)
+                if (Math.max(Math.abs(x), Math.abs(z)) >= min) offsets.add(new Offset(x, z));
+        return List.copyOf(offsets);
+    }
+
+    static Location search(Spider s, Location goal, List<Offset> ring, StringJoiner attempts) {
+        var choices = new ArrayList<>(ring);
+        Collections.shuffle(choices);
+        Location base = goal.toCenterLocation().subtract(0, .5, 0);
+        for (int i = 0; i < Math.min(10, choices.size()); i++) {
+            Offset offset = choices.get(i);
+            for (int dy : HEIGHTS) {
+                Location at = base.clone().add(offset.x, dy, offset.z);
+                String reason = rejection(s, at, attempts != null);
+                if (attempts != null) attempts.add(position(at) + "=" + (reason == null ? "valid" : reason));
+                if (reason == null) return at;
+            }
+        }
+        return null;
     }
 
     static boolean safe(Spider s, Location at) {

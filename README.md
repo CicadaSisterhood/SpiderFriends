@@ -61,8 +61,9 @@ Reproduce the issue, then capture the relevant lines from the server directory
 with `grep -F '[teleport]' logs/latest.log > spider-teleports.log`. Set the
 option back to false and reload when done. Logs include UUIDs and coordinates.
 
-Each search lists sampled destinations in order. `too_close` means the random
-offset was inside the owner's exclusion zone. `support` and `obstruction`
+Each search samples up to ten distinct columns two to three blocks away.
+It checks the owner’s block elevation first, then one below, one above and
+two below. Logs list destinations in order. `support` and `obstruction`
 identify the first unsuitable block under or inside the hitbox. `teleport_denied`
 means Paper returned false for a valid candidate. Failed searches include the
 next eligible server tick. On success, `start` and `initialDistance` describe

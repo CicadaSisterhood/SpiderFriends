@@ -166,6 +166,15 @@ public final class Probe extends Friends {
         World nether = Bukkit.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NETHER)
                 .findFirst().orElseThrow();
         check(!Companions.safe(s, new Location(nether, center.getX(), center.getY(), center.getZ())), "other world");
+        check(new HashSet<>(Companions.PRIMARY).size() == 40 && Companions.PRIMARY.stream()
+                .allMatch(o -> Math.max(Math.abs(o.x()), Math.abs(o.z())) >= 2
+                        && Math.max(Math.abs(o.x()), Math.abs(o.z())) <= 3), "distinct eligible columns");
+        for (int dy : new int[]{0, 1, -1, 2}) {
+            var found = Companions.search(s, center.clone().add(0,dy,0), Companions.PRIMARY, null);
+            check(found != null && found.getY() == center.getY(), "terrain height from offset " + dy);
+        }
+        check(Companions.search(s, center.clone().add(0,3,0), Companions.PRIMARY, null) == null,
+                "bounded vertical search");
         int now = Bukkit.getCurrentTick();
         getConfig().set("teleport-debug", true);
         check(!ai.catchUp(s, center.clone().add(0,10,0)), "no landing in midair");
