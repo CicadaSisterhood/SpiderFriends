@@ -61,6 +61,8 @@ for event in events:
     fields = event["fields"]
     assert event["schemaVersion"] == 1 and event["category"] == "teleport"
     assert event["subject"]["id"] == fields["entity"]["id"]
+    assert len(fields["entity"]["bounds"]) == 6 and fields["entity"]["ticksLived"] >= 0
+    assert fields["entity"]["scale"] > 0
     if event["state"] == "success":
         assert fields["ticksSinceTeleport"] == 0
         assert fields["lastTeleportDestination"] == fields["entity"]["position"]

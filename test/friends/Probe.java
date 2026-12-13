@@ -98,6 +98,7 @@ public final class Probe extends Friends {
     @Override public void onEnable() {
         super.onEnable();
         getConfig().set("teleport-jsonl", true);
+        getConfig().set("juveniles.debug", true);
         if (Boolean.getBoolean("clientTest")) {
             Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 400);
             return;
@@ -113,6 +114,45 @@ public final class Probe extends Friends {
         getLogger().info("PASS " + label);
     }
 
+    void verifyGrowth(Location at, CaveSpider cave, UUID owner, UUID a, UUID b) {
+        Spider child = pets.loaded.values().stream().filter(pets::isJuvenile).findFirst().orElseThrow();
+        check(pets.remainingGrowthTicks(child)==24000 && !feeding.ready(child)
+                && child.getAttribute(org.bukkit.attribute.Attribute.SCALE).getValue()==.6, "juvenile size and breeding lock");
+        var food = new ItemStack(Material.ROTTEN_FLESH, 3);
+        check(!feeding.offer(child,owner.equals(a)?b:a,food,0) && food.getAmount()==3, "owner growth only");
+        child.setHealth(child.getHealth()-1);
+        check(feeding.offer(child,owner,new ItemStack(Material.BEEF),0)
+                && pets.remainingGrowthTicks(child)==24000, "juvenile healing");
+        ai.toggle(child);
+        var wall = at.clone().add(1,0,0).getBlock();
+        wall.setType(Material.STONE);
+        getConfig().set("juveniles.feeding.acceleration",1.0);
+        check(feeding.offer(child,owner,food,0) && pets.remainingGrowthTicks(child)==0
+                && pets.isJuvenile(child) && !events.contains(MATURED), "defer growth beside wall");
+        check(!feeding.offer(child,owner,food,0) && food.getAmount()==2, "no wasted growth food");
+        wall.setType(Material.AIR);
+        growth.tick(child);
+        growth.tick(child);
+        check(!pets.isJuvenile(child) && feeding.ready(child) && Collections.frequency(events,MATURED)==1
+                && child.getAttribute(org.bukkit.attribute.Attribute.SCALE).getValue()==1 && pets.mode(child)==SpiderAPI.Mode.STAY,
+                "safe maturation preserves stay");
+        ai.toggle(child);
+        getConfig().set("juveniles.feeding.acceleration",.1);
+        var mate = at.getWorld().spawn(at, CaveSpider.class, false, null);
+        pets.assign(mate,a,TAMED);
+        var eyes = new ItemStack(Material.FERMENTED_SPIDER_EYE,3);
+        feeding.offer(mate,a,eyes,0);
+        feeding.breed(cave);
+        Spider baby = pets.loaded.values().stream().filter(pets::isJuvenile).findFirst().orElseThrow();
+        getConfig().set("breeding",false);
+        check(baby instanceof CaveSpider && feeding.offer(baby,a,eyes,0)
+                && pets.remainingGrowthTicks(baby)==21600 && !baby.getPersistentDataContainer().has(pets.love),
+                "cave growth without breeding");
+        pets.assign(baby,b,TRANSFERRED);
+        check(pets.remainingGrowthTicks(baby)==21600, "growth survives transfer");
+        getConfig().set("breeding",true);
+    }
+
     void verify() {
         World world = Bukkit.getWorlds().getFirst();
         Location at = world.getSpawnLocation().add(.5, 5, .5);
@@ -121,7 +161,16 @@ public final class Probe extends Friends {
         if (pets.hasTamed(a, EntityType.SPIDER)) {
             Spider saved = pets.loaded.values().stream().filter(s -> pets.mode(s) == SpiderAPI.Mode.STAY).findFirst().orElseThrow();
             check(a.equals(pets.owner(saved)) && pets.count(a) >= 2, "restart persistence");
-            finish();
+            Spider baby = pets.loaded.values().stream().filter(pets::isJuvenile).findFirst().orElseThrow();
+            // The chunk ticket loads the entity this tick. Paper refreshes its dimensions on tick.
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                try {
+                    long left = pets.remainingGrowthTicks(baby);
+                    check(baby instanceof CaveSpider && b.equals(pets.owner(baby)) && left > 20000 && left < 21600
+                            && Math.abs(baby.getWidth()-.42)<.001, "juvenile restart persistence");
+                    finish();
+                } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+            }, 10);
             return;
         }
         Spider s = world.spawn(at, Spider.class, false, null);
@@ -153,6 +202,7 @@ public final class Probe extends Friends {
         feeding.breed(s);
         UUID id = s.getUniqueId().compareTo(other.getUniqueId()) < 0 ? a : b;
         check(pets.count(id)==(id.equals(a)?3:2) && events.contains(BRED) && !feeding.ready(s), "breed");
+        verifyGrowth(at, cave, id, a, b);
         int before = pets.count(a);
         pets.assign(other, a, TRANSFERRED);
         check(pets.count(a) == before+1 && events.contains(TRANSFERRED), "transfer");
