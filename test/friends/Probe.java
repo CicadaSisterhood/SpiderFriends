@@ -136,14 +136,28 @@ public final class Probe extends Friends {
         Location center = at.toCenterLocation().subtract(0,.5,0);
         check(Companions.safe(s, center), "flat follow destination");
         var edge = center.clone().add(1,0,1).getBlock();
-        for (var hazard : List.of(Material.STONE, Material.LAVA, Material.FIRE, Material.POWDER_SNOW)) {
+        for (var plant : List.of(Material.SHORT_GRASS, Material.TALL_GRASS, Material.LEAF_LITTER, Material.POPPY)) {
+            edge.setType(plant, false);
+            check(Companions.safe(s, center), "harmless vegetation " + plant);
+        }
+        for (var hazard : List.of(Material.STONE, Material.LAVA, Material.FIRE, Material.WATER,
+                Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE, Material.CACTUS, Material.POWDER_SNOW)) {
             edge.setType(hazard, false);
             check(!Companions.safe(s, center), "wide spider clearance " + hazard);
         }
         check(Companions.safe(cave, center), "narrow cave spider clearance");
         edge.setType(Material.AIR, false);
         var support = edge.getRelative(0,-1,0);
-        for (var hazard : List.of(Material.AIR, Material.MAGMA_BLOCK, Material.LAVA, Material.CAMPFIRE)) {
+        support.setType(Material.AIR, false);
+        check(Companions.safe(s, center), "unsupported corner");
+        var footing = center.getBlock().getRelative(0,-1,0);
+        footing.setType(Material.AIR, false);
+        check(!Companions.safe(s, center), "missing center support");
+        for (var solid : List.of(Material.GLASS, Material.ICE, Material.STONE)) {
+            footing.setType(solid, false);
+            check(Companions.safe(s, center), "sturdy footing " + solid);
+        }
+        for (var hazard : List.of(Material.MAGMA_BLOCK, Material.LAVA, Material.CAMPFIRE)) {
             support.setType(hazard, false);
             check(!Companions.safe(s, center), "unsafe support " + hazard);
         }

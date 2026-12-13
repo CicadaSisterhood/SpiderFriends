@@ -221,6 +221,17 @@ final class Companions implements Listener {
         return rejection(s, at, false) == null;
     }
 
+    private static boolean hazardous(org.bukkit.block.Block block) {
+        if (block.isLiquid() || block.getBlockData() instanceof org.bukkit.block.data.Waterlogged water
+                && water.isWaterlogged()) return true;
+        return switch (block.getType()) {
+            case MAGMA_BLOCK, FIRE, SOUL_FIRE, CAMPFIRE, SOUL_CAMPFIRE, CACTUS, SWEET_BERRY_BUSH,
+                    WITHER_ROSE, POWDER_SNOW, POINTED_DRIPSTONE, BUBBLE_COLUMN, COBWEB,
+                    NETHER_PORTAL, END_PORTAL, END_GATEWAY, WATER, LAVA -> true;
+            default -> false;
+        };
+    }
+
     private static String rejection(Spider s, Location at, boolean debug) {
         World world = s.getWorld();
         double r = s.getWidth() / 2;
@@ -235,12 +246,14 @@ final class Companions implements Listener {
             for (int z = Location.locToBlock(at.getZ()-r); z <= Location.locToBlock(at.getZ()+r); z++) {
                 if (!world.isChunkLoaded(x >> 4, z >> 4)) return "unloaded";
                 var floor = world.getBlockAt(x, at.getBlockY()-1, z);
-                if (!floor.getType().isOccluding() || floor.getType() == Material.MAGMA_BLOCK
-                        || !floor.getBlockData().isFaceSturdy(org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
+                // The center carries the spider. Check hazards across the entire footprint.
+                boolean center = x == at.getBlockX() && z == at.getBlockZ();
+                if (hazardous(floor) || center && !floor.getBlockData().isFaceSturdy(
+                        org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
                     return debug ? "support:" + floor.getType() + "@" + position(floor.getLocation()) : "support";
                 for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++) {
                     var block = world.getBlockAt(x,y,z);
-                    if (!block.getType().isAir())
+                    if (hazardous(block) || !block.isPassable())
                         return debug ? "obstruction:" + block.getType() + "@" + position(block.getLocation()) : "obstruction";
                 }
             }
