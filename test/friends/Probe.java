@@ -153,7 +153,10 @@ public final class Probe extends Friends {
                 .findFirst().orElseThrow();
         check(!Companions.safe(s, new Location(nether, center.getX(), center.getY(), center.getZ())), "other world");
         int now = Bukkit.getCurrentTick();
+        getConfig().set("teleport-debug", true);
         check(!ai.catchUp(s, center.clone().add(0,10,0)), "no landing in midair");
+        check(!ai.catchUp(s, center), "debug respects cooldown");
+        getConfig().set("teleport-debug", false);
         check(!ai.canRetry(s, now+39) && ai.canRetry(s, now+40) && ai.canRetry(cave, now), "per-spider retry delay");
         for (int y=0;y<9;y++) for(int z=-3;z<=3;z++)
             at.clone().add(2,y,z).getBlock().setType(Material.STONE);

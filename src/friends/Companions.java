@@ -21,7 +21,34 @@ final class Companions implements Listener {
 
     private final Map<UUID, Integer> failedAt = new HashMap<>();
 
-    void forget(Spider s) { failedAt.remove(s.getUniqueId()); }
+    private record Trace(String state, int tick) {}
+    private final Map<UUID, Trace> traces = new HashMap<>();
+
+    void forget(Spider s) {
+        failedAt.remove(s.getUniqueId());
+        traces.remove(s.getUniqueId());
+    }
+
+    private static String position(Location at) {
+        return String.format(Locale.ROOT, "%s(%.2f,%.2f,%.2f)", at.getWorld().getName(),
+                at.getX(), at.getY(), at.getZ());
+    }
+
+    void trace(Spider s, String state, Location goal, String details) {
+        if (!plugin.getConfig().getBoolean("teleport-debug")) return;
+        int now = Bukkit.getCurrentTick();
+        Trace last = traces.get(s.getUniqueId());
+        if (details == null && last != null && last.state.equals(state) && now - last.tick < 100) return;
+        traces.put(s.getUniqueId(), new Trace(state, now));
+        Location from = s.getLocation();
+        String target = goal == null ? "" : " goal=" + position(goal);
+        if (goal != null && goal.getWorld() == from.getWorld())
+            target += String.format(Locale.ROOT, " distance=%.3f", from.distance(goal));
+        plugin.getLogger().info("[teleport] tick=" + now + " spider=" + s.getUniqueId()
+                + " owner=" + pets.owner(s) + " state=" + state + " spiderAt=" + position(from) + target
+                + " threshold=" + plugin.getConfig().getDouble("teleport-distance", 12)
+                + (details == null ? "" : " " + details));
+    }
 
     void clearThreats() { threats.clear(); }
 
@@ -102,9 +129,16 @@ final class Companions implements Listener {
     void tick(Spider s) {
         if (s.getTarget() != null && !allowed(s, s.getTarget())) s.setTarget(null);
         var config = plugin.getConfig();
-        if (!config.getBoolean("companionship") || !s.getPassengers().isEmpty() || s.isLeashed() || s.isInsideVehicle()) return;
+        String blocked = !config.getBoolean("companionship") ? "disabled"
+                : !s.getPassengers().isEmpty() ? "passenger" : s.isLeashed() ? "leashed"
+                : s.isInsideVehicle() ? "vehicle" : null;
+        if (blocked != null) {
+            trace(s, blocked, null, null);
+            return;
+        }
         int[] anchor = s.getPersistentDataContainer().get(pets.stay, INTEGER_ARRAY);
         if (anchor != null) {
+            trace(s, "stay", null, null);
             Location home = new Location(s.getWorld(), anchor[0] + .5, anchor[1], anchor[2] + .5);
             if (home.isChunkLoaded() && home.distanceSquared(s.getLocation()) > 2.25)
                 s.getPathfinder().moveTo(home);
@@ -112,13 +146,23 @@ final class Companions implements Listener {
             return;
         }
         UUID id = pets.owner(s);
-        if (id == null || pets.mode(s) != SpiderAPI.Mode.FOLLOW) return;
+        if (id == null || pets.mode(s) != SpiderAPI.Mode.FOLLOW) {
+            trace(s, id == null ? "unowned" : "not_following", null, null);
+            return;
+        }
         Player player = Bukkit.getPlayer(id);
-        if (player == null || player.isDead() || player.getGameMode() == GameMode.SPECTATOR
-                || player.getWorld() != s.getWorld()) return;
+        String unavailable = player == null ? "offline" : player.isDead() ? "dead"
+                : player.getGameMode() == GameMode.SPECTATOR ? "spectator"
+                : player.getWorld() != s.getWorld() ? "different_world" : null;
+        if (unavailable != null) {
+            trace(s, unavailable, player == null ? null : player.getLocation(), null);
+            return;
+        }
         Location goal = player.getLocation();
         double distance = goal.distance(s.getLocation());
-        if (distance >= config.getDouble("teleport-distance", 12) && catchUp(s, goal)) return;
+        if (distance >= config.getDouble("teleport-distance", 12)) {
+            if (catchUp(s, goal)) return;
+        } else trace(s, "within_range", goal, null);
         if (distance > 48) return;
         Threat threat = threats.get(id);
         if (threat != null && Bukkit.getEntity(threat.target) instanceof LivingEntity enemy && allowed(s, enemy)) {
@@ -136,43 +180,70 @@ final class Companions implements Listener {
 
     boolean catchUp(Spider s, Location goal) {
         int now = Bukkit.getCurrentTick();
-        if (!canRetry(s, now)) return false;
+        if (!canRetry(s, now)) {
+            trace(s, "cooldown", goal, null);
+            return false;
+        }
+        boolean debug = plugin.getConfig().getBoolean("teleport-debug");
+        StringJoiner attempts = debug ? new StringJoiner(" ", "attempts=", "") : null;
+        boolean denied = false;
         var random = java.util.concurrent.ThreadLocalRandom.current();
         for (int i = 0; i < 10; i++) {
             int x = random.nextInt(-3, 4), z = random.nextInt(-3, 4);
-            if (Math.abs(x) < 2 && Math.abs(z) < 2) continue;
+            if (Math.abs(x) < 2 && Math.abs(z) < 2) {
+                if (debug) attempts.add("too_close");
+                continue;
+            }
             Location at = goal.toCenterLocation().add(x, random.nextInt(-1, 2) - .5, z);
-            if (!safe(s, at)) continue;
+            String reason = rejection(s, at, debug);
+            if (debug) attempts.add(position(at) + "=" + (reason == null ? "valid" : reason));
+            if (reason != null) continue;
             at.setDirection(s.getLocation().getDirection());
-            if (!s.teleport(at)) break;
+            Location before = debug ? s.getLocation() : null;
+            if (!s.teleport(at)) {
+                denied = true;
+                break;
+            }
+            if (debug) trace(s, "success", goal, "start=" + position(before)
+                    + " initialDistance=" + before.distance(goal) + " " + attempts);
             s.getPathfinder().stopPathfinding();
             s.setFallDistance(0);
             forget(s);
             return true;
         }
         failedAt.put(s.getUniqueId(), now);
+        if (debug) trace(s, denied ? "teleport_denied" : "no_landing", goal,
+                "retryTick=" + (now + 40) + " " + attempts);
         return false;
     }
 
     static boolean safe(Spider s, Location at) {
+        return rejection(s, at, false) == null;
+    }
+
+    private static String rejection(Spider s, Location at, boolean debug) {
         World world = s.getWorld();
         double r = s.getWidth() / 2;
-        if (at.getWorld() != world || at.getY() <= world.getMinHeight()
-                || at.getY() + s.getHeight() > world.getMaxHeight()) return false;
+        if (at.getWorld() != world) return "different_world";
+        if (at.getY() <= world.getMinHeight()
+                || at.getY() + s.getHeight() > world.getMaxHeight()) return "height";
         var border = world.getWorldBorder();
         if (!border.isInside(at.clone().add(r, 0, r)) || !border.isInside(at.clone().subtract(r, 0, r)))
-            return false;
+            return "border";
         // A normal spider straddles nine columns even when centered on a block.
         for (int x = Location.locToBlock(at.getX()-r); x <= Location.locToBlock(at.getX()+r); x++)
             for (int z = Location.locToBlock(at.getZ()-r); z <= Location.locToBlock(at.getZ()+r); z++) {
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) return "unloaded";
                 var floor = world.getBlockAt(x, at.getBlockY()-1, z);
                 if (!floor.getType().isOccluding() || floor.getType() == Material.MAGMA_BLOCK
                         || !floor.getBlockData().isFaceSturdy(org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
-                    return false;
-                for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++)
-                    if (!world.getBlockAt(x,y,z).getType().isAir()) return false;
+                    return debug ? "support:" + floor.getType() + "@" + position(floor.getLocation()) : "support";
+                for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++) {
+                    var block = world.getBlockAt(x,y,z);
+                    if (!block.getType().isAir())
+                        return debug ? "obstruction:" + block.getType() + "@" + position(block.getLocation()) : "obstruction";
+                }
             }
-        return !s.collidesAt(at);
+        return s.collidesAt(at) ? "collision" : null;
     }
 }

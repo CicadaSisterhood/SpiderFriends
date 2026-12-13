@@ -65,6 +65,7 @@ public class Friends extends JavaPlugin implements Listener {
         if (!(e.getEntity() instanceof Spider s) || pets.owner(s) == null) return;
         names.remove(s.getUniqueId());
         pets.loaded.remove(s.getUniqueId());
+        ai.trace(s, "removed", null, "cause=" + e.getCause());
         ai.forget(s);
         if (RIDING_ENABLED) riding.clear(s);
         if (e.getCause() != EntityRemoveEvent.Cause.UNLOAD && e.getCause() != EntityRemoveEvent.Cause.TRANSFORMATION)

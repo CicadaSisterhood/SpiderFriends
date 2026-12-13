@@ -54,6 +54,22 @@ PvP is off by default and requires world PvP and compatible team settings.
 Protection plugins can cancel targeting or damage. Check region rules on
 your server before enabling pet PvP.
 
+### Diagnosing follow teleports
+
+Set `teleport-debug: true` in the plugin config and run `/spiderfriends reload`.
+Reproduce the issue, then capture the relevant lines from the server directory
+with `grep -F '[teleport]' logs/latest.log > spider-teleports.log`. Set the
+option back to false and reload when done. Logs include UUIDs and coordinates.
+
+Each search lists sampled destinations in order. `too_close` means the random
+offset was inside the owner's exclusion zone. `support` and `obstruction`
+identify the first unsuitable block under or inside the hitbox. `teleport_denied`
+means Paper returned false for a valid candidate. Failed searches include the
+next eligible server tick. On success, `start` and `initialDistance` describe
+the spider before teleporting, while `spiderAt` and `distance` describe the result.
+Unchanged skip reasons repeat at most once every 100 ticks per spider.
+A removed spider receives no follow checks until loaded again.
+
 ## Integration
 
 Declare SpiderFriends in your plugin's depend list, compile against the
