@@ -1,0 +1,102 @@
+# SpiderFriends
+
+A standalone Java 25 plugin for Paper 26.4. Build with `./build.sh` and install
+**build/SpiderFriends.jar** in the server plugins directory. The build reads the
+libraries from an initialized Paper server at `../cicadas-minecraft/local/data`.
+Set `PAPER_DATA` to use another location. No server internals or client mods are required.
+
+## Playing
+
+Use the main hand. Offer rotten flesh to an ordinary spider or a fermented
+spider eye to a cave spider. Each offer costs one item and has a 33% chance
+of success. Smoke means failure and hearts mean success. Riders and their
+mounts must separate before taming. Name tags work as usual.
+
+* Empty hand switches your spider between following and staying near its current block.
+* Feed raw beef or pork for four health points, or chicken, mutton or rabbit
+  for two. Full spiders refuse healing.
+* Offer the taming food to two healthy pets of the same species within four
+  blocks and line of sight. Each owner feeds their own pet within 30 seconds.
+  The parent with the lower UUID under Java UUID.compareTo passes on ownership.
+  Both parents and the new spider have a five-minute cooldown. Offspring are
+  adults. Scaling a hostile mob would change its collision dimensions without
+  providing a vanilla juvenile lifecycle.
+* Use a saddle on your ordinary spider on open level ground. Keep the saddle.
+  Steer relative to the camera. Hold forward against a wall to climb, look
+  down more than 45 degrees while pressing forward to descend. Dismount
+  normally near a landing. Wall travel is experimental. Use open walls away
+  from overhangs and drops. Normal fall damage rules apply.
+
+## Administration
+
+Edit plugins/SpiderFriends/config.yml, then use `/spiderfriends reload`.
+Defaults are in [config.yml](resources/config.yml). Item names are Bukkit
+Material constants. Chances are fractions, distances are blocks, and speeds
+are blocks per tick capped at 0.4 horizontally and 0.3 vertically. Vanilla
+physics can further change effective speeds. Disable riding or climbing
+independently. Combat and follow require companionship. Protection of the
+owner remains active when companionship is off.
+
+With `spiderfriends.admin` (operators by default), look at a pet within eight
+blocks and run `/spiderfriends inspect` or `/spiderfriends owner <online-name-or-uuid>`.
+Dismount before transfer. Ownership, stay coordinates and breeding times
+live on the entity. Back up records.yml alongside world data. It tracks
+living UUIDs across unloaded chunks and species ever tamed directly. External
+world edits or mismatched backups can leave stale entries. Only naturally
+loaded pets follow. Offline owners miss death messages.
+
+Combat uses the most recent uncancelled damaging hit involving the owner.
+Pets use native attacks and never retaliate against another owned companion.
+PvP is off by default and requires world PvP and compatible team settings.
+Protection plugins can cancel targeting or damage. Check region rules on
+your server before enabling pet PvP.
+
+## Integration
+
+Declare SpiderFriends in your plugin's depend list, compile against the
+plugin JAR and query the synchronous Bukkit service on the main thread.
+
+```java
+SpiderAPI api = Bukkit.getServicesManager().load(SpiderAPI.class);
+UUID id = api.owner(spider);
+if (id != null) {
+    SpiderAPI.Mode mode = api.mode(spider);
+    int living = api.count(id);
+    boolean cave = api.hasTamed(id, EntityType.CAVE_SPIDER);
+}
+```
+
+Use the `friends` package. Both owner and mode return null for wild spiders.
+Listen for `friends.SpiderEvent` and switch on `event.kind`. These synchronous
+notifications expose `event.owner` and `event.spider` after the change.
+
+| Kind | Meaning |
+| --- | --- |
+| TAMED | Direct tame. Check count and hasTamed for both species here. |
+| BRED | The subject is the offspring and the UUID is its inherited owner. |
+| RENAMED | Read customName(). Changes are sampled every ten ticks. |
+| MODE_CHANGED, HEALED | Read current mode or health. |
+| MOUNTED, DISMOUNTED | Owner mounted or left the spider. |
+| CLIMBED | At least one block of measured ascent in a wall climb. |
+| TRANSFERRED, DIED | Living counts have been updated. |
+
+The plugin stores species history. Integrations should persist their own
+one-time awards and any additional history.
+
+## Validation
+
+Run `./test.sh` with Java 25 and an initialized Paper 26.4 build 51 data
+directory whose EULA has been accepted. It builds a test-only Probe.jar,
+copies server binaries and the EULA to a temporary directory, starts Paper
+on loopback, runs entity and motion tests, and restarts to verify persistence.
+The printed directory contains logs and a disposable world. Never install
+Probe.jar on a regular server. It creates test entities and stops the server.
+
+For the optional Java network test, pass an absolute classpath containing
+MCProtocolLib 26.4 and its dependencies. For example, with a local Gradle
+cache and the Geyser standalone build providing transitive dependencies,
+
+```bash
+protocol=$(find ~/.gradle/caches/modules-2/files-2.1/org.geysermc.mcprotocollib/protocol -name 'protocol-26.4*.jar' | head -1)
+PROTOCOL_JAR="$protocol:$PWD/../Geyser/bootstrap/standalone/build/libs/Geyser-Standalone.jar" ./test.sh
+```
