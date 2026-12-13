@@ -18,6 +18,8 @@ mounts must separate before taming. Name tags work as usual.
   apply. Failed searches retry after 10, 20, 40 and then 80 ticks. Landing or
   moving eight blocks from the last failed search resets the delay. After two
   failures, searches also try up to ten columns four to five blocks away.
+  Landings require solid center support and safe footing within three blocks
+  below each adjacent column, including diagonals.
 * Feed raw beef or pork for four health points, or chicken, mutton or rabbit
   for two. Full spiders refuse healing.
 * Offer the taming food to two healthy pets of the same species within four

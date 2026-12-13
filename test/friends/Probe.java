@@ -128,7 +128,7 @@ public final class Probe extends Friends {
         check(Math.abs(new Controls(1,1,90,false).movement(2).length()-.4)<.0001, "diagonal speed cap");
         check(new Controls(1,0,90,false).movement(.25).getX() < -.24, "heading");
         Location floor = at.clone().add(0,-1,0);
-        for (int x=-3;x<=3;x++) for(int z=-3;z<=3;z++)
+        for (int x=-4;x<=4;x++) for(int z=-4;z<=4;z++)
             floor.clone().add(x,0,z).getBlock().setType(Material.STONE);
         check(Riding.clearSpace(at,.34,2.1), "open space");
         at.clone().add(0,2,0).getBlock().setType(Material.STONE);
@@ -151,7 +151,15 @@ public final class Probe extends Friends {
         edge.setType(Material.AIR, false);
         var support = edge.getRelative(0,-1,0);
         support.setType(Material.AIR, false);
-        check(Companions.safe(s, center), "unsupported corner");
+        check(!Companions.safe(s, center), "deep exposed corner");
+        var lower = support.getRelative(0,-3,0);
+        lower.setType(Material.STONE, false);
+        check(Companions.safe(s, center), "three-block corner drop");
+        for (var hazard : List.of(Material.POINTED_DRIPSTONE, Material.LAVA)) {
+            lower.setType(hazard, false);
+            check(!Companions.safe(s, center), "hazard below edge " + hazard);
+        }
+        lower.setType(Material.STONE, false);
         var footing = center.getBlock().getRelative(0,-1,0);
         footing.setType(Material.AIR, false);
         check(!Companions.safe(s, center), "missing center support");
@@ -177,6 +185,7 @@ public final class Probe extends Friends {
         }
         check(Companions.search(s, center.clone().add(0,3,0), Companions.PRIMARY, null) == null,
                 "bounded vertical search");
+        testIncident(s);
         int now = Bukkit.getCurrentTick();
         getConfig().set("teleport-debug", true);
         Location sky = center.clone().add(0,10,0);
@@ -229,12 +238,52 @@ public final class Probe extends Friends {
         }, 1, 1);
     }
 
+    void testIncident(Spider s) {
+        // Saved cave surface: rows Z=-1299 through -1306, columns X=-69 through -67.
+        // Positive cover counts mark dripstone, negative counts mark water,
+        // substituting stone for buried ores and static water for flowing water.
+        int[][] surface = {
+            {39,48,35}, {48,48,48}, {34,48,30}, {31,32,31},
+            {28,28,27}, {28,27,27}, {29,28,29}, {29,29,28}
+        };
+        int[][] cover = {
+            {0,0,4}, {0,0,0}, {0,0,0}, {2,2,3},
+            {0,0,0}, {1,0,1}, {-2,1,2}, {-1,-2,1}
+        };
+        World world = s.getWorld();
+        for (int row=0; row<surface.length; row++) for (int col=0; col<3; col++) {
+            int x = col-69, z = -1299-row, top = surface[row][col];
+            int spikes = Math.max(0, cover[row][col]);
+            int water = Math.max(0, -cover[row][col]);
+            for (int y=24; y<=top; y++) {
+                var block = world.getBlockAt(x,y,z);
+                if (y > top-spikes) {
+                    String shape = y == top ? "tip" : y == top-1 ? "frustum" : y == top-spikes+1 ? "base" : "middle";
+                    block.setBlockData(Bukkit.createBlockData(
+                            "minecraft:pointed_dripstone[vertical_direction=up,thickness=" + shape + "]"), false);
+                } else block.setType(y > top-water ? Material.WATER : Material.STONE, false);
+            }
+        }
+        var ledge = new Location(world,-67.5,49,-1299.5);
+        var owner = new Location(world,-65.44,50.22,-1303.89);
+        var offset = List.of(new Companions.Offset(-2,4));
+        check(!s.collidesAt(ledge) && ledge.clone().subtract(0,1,0).getBlock().getType() == Material.STONE,
+                "incident has clearance and center support");
+        check(!Companions.safe(s, ledge) && Companions.search(s, owner, offset, null) == null,
+                "reject recorded dripstone ledge at tick 1789");
+        for (int x=-69;x<=-67;x++) for (int z=-1301;z<=-1299;z++)
+            world.getBlockAt(x,48,z).setType(Material.STONE,false);
+        check(Companions.safe(s, ledge), "leveling the four corners restores safe footing");
+    }
+
     void testRecovery(Spider s) {
         // Use a separate retry history because the normal tick sees the fixture owner as offline.
         var follower = new Companions(this, pets);
         Location home = s.getLocation();
         Location goal = home.toCenterLocation().add(0, 15.5, 0);
         s.setAware(false);
+        for (int x=-6; x<=6; x++) for (int z=-6; z<=6; z++)
+            goal.clone().add(x,-4,z).getBlock().setType(Material.STONE, false);
         for (var o : Companions.FALLBACK) {
             goal.clone().add(o.x(), -1, o.z()).getBlock().setType(Material.GRASS_BLOCK, false);
             goal.clone().add(o.x(), 0, o.z()).getBlock().setType(Material.SHORT_GRASS, false);

@@ -342,6 +342,19 @@ final class Companions implements Listener {
         return b.getX() + "," + b.getY() + "," + b.getZ();
     }
 
+    // Depth below the expected floor, or -1 for a hazard or an unverified drop.
+    private static int depth(World world, int x, int y, int z, int limit) {
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return -1;
+        for (int d = 0; d <= limit && y-d >= world.getMinHeight(); d++) {
+            var block = world.getBlockAt(x, y-d, z);
+            if (hazardous(block)) return -1;
+            if (block.getBlockData().isFaceSturdy(org.bukkit.block.BlockFace.UP,
+                    org.bukkit.block.BlockSupport.FULL)) return d;
+            if (!block.isPassable()) return -1;
+        }
+        return -1;
+    }
+
     private static String rejection(Spider s, Location at, boolean debug) {
         World world = s.getWorld();
         double r = s.getWidth() / 2;
@@ -351,16 +364,15 @@ final class Companions implements Listener {
         var border = world.getWorldBorder();
         if (!border.isInside(at.clone().add(r, 0, r)) || !border.isInside(at.clone().subtract(r, 0, r)))
             return "border";
-        // A normal spider straddles nine columns even when centered on a block.
-        for (int x = Location.locToBlock(at.getX()-r); x <= Location.locToBlock(at.getX()+r); x++)
-            for (int z = Location.locToBlock(at.getZ()-r); z <= Location.locToBlock(at.getZ()+r); z++) {
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) return "unloaded";
-                var floor = world.getBlockAt(x, at.getBlockY()-1, z);
-                // The center carries the spider. Check hazards across the entire footprint.
-                boolean center = x == at.getBlockX() && z == at.getBlockZ();
-                if (hazardous(floor) || center && !floor.getBlockData().isFaceSturdy(
-                        org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
-                    return debug ? "support:" + floor.getType() + "@" + blockPosition(floor) : "support";
+        int cx = at.getBlockX(), cz = at.getBlockZ(), yFloor = at.getBlockY()-1;
+        if (depth(world, cx, yFloor, cz, 0) < 0) return "support";
+        // Check at least one step around the landing, even for a narrow cave spider.
+        int radius = Math.max(1, (int) Math.ceil(r - .5));
+        for (int x = cx-radius; x <= cx+radius; x++)
+            for (int z = cz-radius; z <= cz+radius; z++) {
+                if ((x != cx || z != cz) && depth(world, x, yFloor, z, 3) < 0)
+                    return debug ? "unsafe_edge@" + x + "," + yFloor + "," + z : "unsafe_edge";
+                if (Math.abs(x-cx) >= r+.5 || Math.abs(z-cz) >= r+.5) continue;
                 for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++) {
                     var block = world.getBlockAt(x,y,z);
                     if (hazardous(block) || !block.isPassable())
