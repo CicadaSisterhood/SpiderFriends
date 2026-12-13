@@ -209,7 +209,7 @@ public final class Probe extends Friends {
                 s.setVelocity(s.getVelocity().setX(.22));
             }
         }, 1, 1);
-        Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 80);
+        Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 160);
     }
 
     void testSteering(Spider s) {
@@ -221,11 +221,50 @@ public final class Probe extends Friends {
                 if (descend && s.getY() < start + .5) {
                     task.cancel();
                     check(Collections.frequency(events, CLIMBED) == 1, "wall ascent and descent");
-                    ai.toggle(s);
-                    finish();
+                    testRecovery(s);
                 }
             } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
         }, 1, 1);
+    }
+
+    void testRecovery(Spider s) {
+        // Use a separate retry history because the normal tick sees the fixture owner as offline.
+        var follower = new Companions(this, pets);
+        Location home = s.getLocation();
+        Location goal = home.toCenterLocation().add(0, 15.5, 0);
+        s.setAware(false);
+        for (var o : Companions.FALLBACK) {
+            goal.clone().add(o.x(), -1, o.z()).getBlock().setType(Material.GRASS_BLOCK, false);
+            goal.clone().add(o.x(), 0, o.z()).getBlock().setType(Material.SHORT_GRASS, false);
+        }
+        getConfig().set("teleport-debug", true);
+        int start = Bukkit.getCurrentTick();
+        check(!follower.catchUp(s, goal, true), "primary ring blocked");
+        Bukkit.getScheduler().runTaskTimer(this, task -> {
+            try {
+                int elapsed = Bukkit.getCurrentTick() - start;
+                if (elapsed < 30) {
+                    check(!follower.catchUp(s, goal, true), "no early fallback at " + elapsed);
+                    return;
+                }
+                task.cancel();
+                check(follower.catchUp(s, goal, true), "fallback after two failures");
+                var landed = s.getLocation().subtract(goal);
+                double radius = Math.max(Math.abs(landed.getX()), Math.abs(landed.getZ()));
+                check(radius >= 4 && radius <= 5 && landed.getY() == 0, "safe outer meadow");
+
+                for (var o : Companions.PRIMARY)
+                    goal.clone().add(o.x(), -1, o.z()).getBlock().setType(Material.ICE, false);
+                check(s.teleport(home), "reset before landing");
+                check(!follower.catchUp(s, goal.clone().add(0,4,0), false), "owner airborne");
+                check(follower.catchUp(s, goal, true), "landing bypasses cooldown");
+                check(s.teleport(home), "return from ice");
+                getConfig().set("teleport-debug", false);
+                s.setAware(true);
+                ai.toggle(s);
+                finish();
+            } catch (Throwable error) { error.printStackTrace(); Bukkit.shutdown(); }
+        }, 10, 10);
     }
 
     void finish() {

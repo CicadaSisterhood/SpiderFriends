@@ -65,7 +65,14 @@ option back to false and reload when done. Logs include UUIDs and coordinates.
 
 Each search samples up to ten distinct columns two to three blocks away.
 It checks the owner’s block elevation first, then one below, one above and
-two below. Logs list destinations in order. `support` and `obstruction`
+two below. Attempts use `dx,dy,dz` relative to the owner's block. Coordinates
+after `@` are absolute block positions. `fallback=true` indicates the wider
+ring was searched. `searchDurationMicros` includes collecting attempts and
+excludes teleporting and writing the log. `previousFailures` counts failures
+before this search and `consecutiveFailures` counts them afterward.
+Online owners include grounded, flying, game mode and velocity fields.
+The spider's width and current pathfinding state are also recorded.
+`support` and `obstruction`
 identify the first unsuitable block under or inside the hitbox. `teleport_denied`
 means Paper returned false for a valid candidate. Failed searches include the
 next eligible server tick. On success, `start` and `initialDistance` describe

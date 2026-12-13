@@ -31,4 +31,5 @@ for pass in 1 2; do
   grep -o 'PASS.*' "$pass.log" || true
   grep -q 'PROBE PASS' "$pass.log" || { tail -60 "$pass.log"; exit 1; }
 done
+grep -q "\[teleport\].*state=success .*verticalOffset=0 searchDurationMicros=[0-9]* fallback=true .*previousFailures=2" 1.log
 grep -o 'restart persistence' 2.log

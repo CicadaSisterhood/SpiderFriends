@@ -52,8 +52,20 @@ final class Companions implements Listener {
         String target = goal == null ? "" : " goal=" + position(goal);
         if (goal != null && goal.getWorld() == from.getWorld())
             target += String.format(Locale.ROOT, " distance=%.3f", from.distance(goal));
+        UUID owner = pets.owner(s);
+        Player player = owner == null ? null : Bukkit.getPlayer(owner);
+        if (player != null) {
+            var v = player.getVelocity();
+            target += " ownerGrounded=" + player.isOnGround() + " ownerFlying=" + player.isFlying()
+                    + " ownerGameMode=" + player.getGameMode()
+                    + String.format(Locale.ROOT, " ownerVelocity=(%.3f,%.3f,%.3f)", v.getX(), v.getY(), v.getZ());
+        }
+        Failure failed = failures.get(s.getUniqueId());
         plugin.getLogger().info("[teleport] tick=" + now + " spider=" + s.getUniqueId()
-                + " owner=" + pets.owner(s) + " state=" + state + " spiderAt=" + position(from) + target
+                + " owner=" + owner + " spiderWidth=" + s.getWidth()
+                + " pathfindingActive=" + s.getPathfinder().hasPath()
+                + " consecutiveFailures=" + (failed == null ? 0 : failed.count)
+                + " state=" + state + " spiderAt=" + position(from) + target
                 + " threshold=" + plugin.getConfig().getDouble("teleport-distance", 12)
                 + (details == null ? "" : " " + details));
     }
@@ -209,16 +221,24 @@ final class Companions implements Listener {
             return false;
         }
         boolean debug = plugin.getConfig().getBoolean("teleport-debug");
-        StringJoiner attempts = debug ? new StringJoiner(" ", "attempts=", "") : null;
+        List<Attempt> attempts = debug ? new ArrayList<>() : null;
+        long start = debug ? System.nanoTime() : 0;
         int previous = last == null ? 0 : last.count;
         Location at = search(s, goal, PRIMARY, attempts);
-        if (at == null && previous >= 2) at = search(s, goal, FALLBACK, attempts);
+        boolean fallback = at == null && previous >= 2;
+        if (fallback) at = search(s, goal, FALLBACK, attempts);
+        String stats = debug ? "searchDurationMicros=" + (System.nanoTime() - start) / 1000
+                + " fallback=" + fallback + " candidates=" + attempts.size()
+                + " previousFailures=" + previous : null;
         if (at != null) {
             at.setDirection(s.getLocation().getDirection());
             Location before = debug ? s.getLocation() : null;
             if (s.teleport(at)) {
+                failures.remove(id);
                 if (debug) trace(s, "success", goal, "start=" + position(before)
-                        + " initialDistance=" + before.distance(goal) + " " + attempts);
+                        + " initialDistance=" + before.distance(goal)
+                        + " verticalOffset=" + (at.getBlockY() - goal.getBlockY())
+                        + " " + stats + describe(attempts));
                 s.getPathfinder().stopPathfinding();
                 s.setFallDistance(0);
                 forget(s);
@@ -228,7 +248,7 @@ final class Companions implements Listener {
         Failure failed = new Failure(now, previous + 1, goal.clone(), !grounded);
         failures.put(id, failed);
         if (debug) trace(s, at != null ? "teleport_denied" : "no_landing", goal,
-                "retryTick=" + (now + failed.delay()) + " " + attempts);
+                "retryTick=" + (now + failed.delay()) + " " + stats + describe(attempts));
         return false;
     }
 
@@ -245,7 +265,16 @@ final class Companions implements Listener {
         return List.copyOf(offsets);
     }
 
-    static Location search(Spider s, Location goal, List<Offset> ring, StringJoiner attempts) {
+    record Attempt(Offset offset, int dy, String reason) {}
+
+    private static String describe(List<Attempt> attempts) {
+        var text = new StringJoiner(" ", " attempts=", "");
+        for (Attempt a : attempts)
+            text.add(a.offset.x + "," + a.dy + "," + a.offset.z + "=" + (a.reason == null ? "valid" : a.reason));
+        return text.toString();
+    }
+
+    static Location search(Spider s, Location goal, List<Offset> ring, List<Attempt> attempts) {
         var choices = new ArrayList<>(ring);
         Collections.shuffle(choices);
         Location base = goal.toCenterLocation().subtract(0, .5, 0);
@@ -254,7 +283,7 @@ final class Companions implements Listener {
             for (int dy : HEIGHTS) {
                 Location at = base.clone().add(offset.x, dy, offset.z);
                 String reason = rejection(s, at, attempts != null);
-                if (attempts != null) attempts.add(position(at) + "=" + (reason == null ? "valid" : reason));
+                if (attempts != null) attempts.add(new Attempt(offset, dy, reason));
                 if (reason == null) return at;
             }
         }
@@ -276,6 +305,10 @@ final class Companions implements Listener {
         };
     }
 
+    private static String blockPosition(org.bukkit.block.Block b) {
+        return b.getX() + "," + b.getY() + "," + b.getZ();
+    }
+
     private static String rejection(Spider s, Location at, boolean debug) {
         World world = s.getWorld();
         double r = s.getWidth() / 2;
@@ -294,11 +327,11 @@ final class Companions implements Listener {
                 boolean center = x == at.getBlockX() && z == at.getBlockZ();
                 if (hazardous(floor) || center && !floor.getBlockData().isFaceSturdy(
                         org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockSupport.FULL))
-                    return debug ? "support:" + floor.getType() + "@" + position(floor.getLocation()) : "support";
+                    return debug ? "support:" + floor.getType() + "@" + blockPosition(floor) : "support";
                 for (int y = at.getBlockY(); y < at.getY()+s.getHeight(); y++) {
                     var block = world.getBlockAt(x,y,z);
                     if (hazardous(block) || !block.isPassable())
-                        return debug ? "obstruction:" + block.getType() + "@" + position(block.getLocation()) : "obstruction";
+                        return debug ? "obstruction:" + block.getType() + "@" + blockPosition(block) : "obstruction";
                 }
             }
         return s.collidesAt(at) ? "collision" : null;
