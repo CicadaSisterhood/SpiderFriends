@@ -1,5 +1,5 @@
 name: SpiderFriends
-version: 1.0.0
+version: 0.1.0
 main: friends.Friends
 api-version: '26.4'
 commands:

@@ -1,11 +1,38 @@
-# SpiderFriends
+# SpiderFriends v0.1.0
 
-A standalone Java 25 plugin for Paper 26.4. Build with `./build.sh` and install
-**build/SpiderFriends.jar** in the server plugins directory. The build reads the
-libraries from an initialized Paper server at `../cicadas-minecraft/local/data`.
-Set `PAPER_DATA` to use another location. The build compiles and bundles PaperTrail
-from `../PaperTrail` (override with `PAPERTRAIL_DIR`). Only SpiderFriends.jar
-needs to be installed. No server internals or client mods are required.
+Tame, heal and breed ordinary and cave spiders on a Paper 26.4 server running
+Java 25. Your spiders can follow you, stay put or help in combat.
+
+> **Pre-release — use at your own risk.** SpiderFriends is provided as is,
+> without warranty. Bugs may affect your world or pet data, and future
+> versions may change configuration or saved data formats. Test on a copy
+> of your server and back up your worlds and plugin data before installing
+> or upgrading.
+
+## Installation
+
+1. Stop the server and make a backup.
+2. Copy `SpiderFriends.jar` into the server's `plugins/` directory, replacing
+   any previous SpiderFriends JAR. PaperTrail is bundled. No separate plugin
+   or client mod is required. Never install the test-only `Probe.jar`.
+3. Start the server. Check the console for startup errors and run
+   `version SpiderFriends` in the console to confirm version `0.1.0`.
+   On first startup the plugin creates `plugins/SpiderFriends/config.yml`.
+
+### Building from source
+
+If you need to build the JAR, use Bash, JDK 25, an initialized Paper 26.4
+server directory containing `libraries/`, and a PaperTrail source checkout
+containing `core/` and `paper/`. From the SpiderFriends repository root, run
+`./build.sh` to produce `build/SpiderFriends.jar`.
+
+The script looks for the server in `../cicadas-minecraft/local/data` and
+PaperTrail in `../PaperTrail`. To use other locations, substitute your paths
+in this command.
+
+```bash
+PAPER_DATA=/path/to/paper-server PAPERTRAIL_DIR=/path/to/PaperTrail ./build.sh
+```
 
 ## Playing
 
@@ -46,13 +73,31 @@ mounts must separate before taming. Name tags work as usual.
   it. A staying spider keeps its orders.
 * Riding and mounted climbing are disabled in this build.
 
-## Administration
+## Configuration
 
-Edit plugins/SpiderFriends/config.yml, then use `/spiderfriends reload`.
-Defaults are in [config.yml](resources/config.yml). Item names are Bukkit
-Material constants. Chances are fractions, distances are blocks, and
-growth durations are seconds. Combat and follow require companionship. Protection of the
-owner remains active when companionship is off.
+The [default configuration](resources/config.yml) works without edits.
+To customize it, edit `plugins/SpiderFriends/config.yml` using spaces for
+YAML indentation. Save the file, then run `/spiderfriends reload` as an
+operator or a player with `spiderfriends.admin`. Check the console for YAML
+errors. Reloading clears current combat targets. Restart the server for
+JAR updates.
+
+For example, to give ordinary spiders a 50% taming chance, change
+`chance: 0.33` to `chance: 0.50` under `ordinary`. Leave `cave` unchanged.
+
+| Settings | Effect |
+| --- | --- |
+| `taming`, `healing`, `breeding` | Set each to `true` or `false` independently. |
+| `ordinary`, `cave` | Set `tame` and `breed` to Bukkit Material names and `chance` to a fraction from 0 to 1. |
+| `food`, `cooldown-seconds` | Map Material names to health points restored. The breeding cooldown defaults to 300 seconds. |
+| `companionship` | Enables following and combat. Owner protection remains active when disabled. |
+| `follow-distance`, `teleport-distance` | Pets walk beyond 5 blocks and try teleporting at 12 blocks by default. Keep the teleport threshold higher. |
+| `combat` | `defend` and `assist` are enabled by default. Targets are remembered for 12 seconds (`seconds`). `pvp` defaults to `false`. |
+
+Riding and climbing are disabled in v0.1.0. The `riding`, `climbing`,
+`mount-item`, `speed` and `climb-speed` settings have no effect.
+
+### Administration
 
 With `spiderfriends.admin` (operators by default), look at a pet within eight
 blocks and run `/spiderfriends inspect` or `/spiderfriends owner <online-name-or-uuid>`.
@@ -93,7 +138,7 @@ maturity. Repeated blocks are logged at most once per 200 ticks per spider.
 Both spider species emit two pink dust particles just above their backs every
 16 ticks, even with companionship disabled. Each burst goes only to players
 tracking the spider within 24 blocks. Existing configs use these defaults.
-Add this section to config.yml and run `/spiderfriends reload` to customize it.
+Edit or add this section in `config.yml` and run `/spiderfriends reload` to customize it.
 
 ```yaml
 aura:
